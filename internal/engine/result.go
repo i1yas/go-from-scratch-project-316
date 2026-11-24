@@ -7,6 +7,11 @@ import (
 	"code/internal/htmlparser"
 )
 
+type result interface {
+	isResult()
+	key() string
+}
+
 type pageResult struct {
 	url          *url.URL
 	links        []link
@@ -17,6 +22,8 @@ type pageResult struct {
 	depth        int
 	discoveredAt time.Time
 }
+
+func (*pageResult) isResult() {}
 
 func (p *pageResult) key() string {
 	return p.url.String()

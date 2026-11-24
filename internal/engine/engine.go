@@ -105,10 +105,12 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 
 			visited[r.key()] = true
 
-			pages = append(pages, r)
-
-			if !e.isExternalURL(r.url) {
-				next = append(next, r.links...)
+			switch v := r.(type) {
+			case *pageResult:
+				pages = append(pages, *v)
+				next = append(next, v.links...)
+			default:
+				break
 			}
 		}
 
@@ -119,21 +121,21 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 	return pages
 }
 
-func (e *Engine) runPool(ctx context.Context, links []link) ([]pageResult, error) {
+func (e *Engine) runPool(ctx context.Context, links []link) ([]result, error) {
 	concurrency := 4
-	out := make(chan pageResult, concurrency)
+	out := make(chan result, concurrency)
 
-	var results []pageResult
+	var results []result
 
 	for _, l := range links {
 		go func() {
-			r, err := e.analyzePage(ctx, l)
+			r, err := e.analyzeLink(ctx, l)
 			if err != nil {
 				return
 			}
 
 			select {
-			case out <- *r:
+			case out <- r:
 				return
 			case <-ctx.Done():
 				return
@@ -155,6 +157,15 @@ func (e *Engine) runPool(ctx context.Context, links []link) ([]pageResult, error
 	}
 
 	return results, nil
+}
+
+func (e *Engine) analyzeLink(ctx context.Context, l link) (result, error) {
+	switch l.typ {
+	case htmlparser.LinkTypeAnchor:
+		return e.analyzePage(ctx, l)
+	default:
+		return nil, nil
+	}
 }
 
 func (e *Engine) analyzePage(ctx context.Context, l link) (*pageResult, error) {
@@ -196,10 +207,14 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (*pageResult, error) {
 	p.status = statusText(resp.Status)
 	p.statusCode = resp.StatusCode
 
+	// TODO: check if url is internal/external
+
 	doc, err := goquery.NewDocumentFromReader(resp.Body)
 	if err != nil {
 		return nil, err
 	}
+
+	// TODO: analyze seo
 
 	links := htmlparser.ExtractLinks(doc, p.url)
 
@@ -237,8 +252,4 @@ func (e *Engine) generateReport() Report {
 		GeneratedAt: e.clock(),
 		Pages:       pages,
 	}
-}
-
-func (e *Engine) isExternalURL(u *url.URL) bool {
-	return e.rootURL.Host != u.Host
 }
