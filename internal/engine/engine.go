@@ -117,8 +117,10 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 					continue
 				}
 
-				pages = append(pages, *v)
-				next = append(next, v.links...)
+				if e.isInternalURL(v.url) {
+					pages = append(pages, *v)
+					next = append(next, v.links...)
+				}
 			default:
 				continue
 			}
@@ -266,4 +268,8 @@ func (e *Engine) generateReport() Report {
 		GeneratedAt: e.clock(),
 		Pages:       pages,
 	}
+}
+
+func (e *Engine) isInternalURL(u *url.URL) bool {
+	return e.rootURL.Host == u.Host
 }
