@@ -35,6 +35,14 @@ func (p *pageResult) key() string {
 	return p.url.String()
 }
 
+type omitedResult struct{}
+
+func (*omitedResult) isResult() {}
+
+func (or *omitedResult) key() string {
+	return ""
+}
+
 type link struct {
 	url    *url.URL
 	typ    htmlparser.LinkType

@@ -180,7 +180,7 @@ func (e *Engine) analyzeLink(ctx context.Context, l link) (result, error) {
 	}
 }
 
-func (e *Engine) analyzePage(ctx context.Context, l link) (*pageResult, error) {
+func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 	req, err := http.NewRequestWithContext(
 		ctx,
 		"GET",
@@ -226,6 +226,12 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (*pageResult, error) {
 	doc, err := goquery.NewDocumentFromReader(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+
+	_, isDocument := documentTypeFromContentType(resp.Header.Get("Content-Type"))
+
+	if !isDocument {
+		return &omitedResult{}, nil
 	}
 
 	// TODO: analyze seo
