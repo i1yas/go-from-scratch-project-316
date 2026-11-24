@@ -36,8 +36,6 @@ type PageReport struct {
 	Assets       map[string]*Asset
 	BrokenLinks  map[string]*BrokenLink
 	DiscoveredAt time.Time
-	isIncluded   bool
-	parent       *PageReport
 }
 
 // BrokenLink contains information about broken link

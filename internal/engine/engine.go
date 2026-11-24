@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"time"
@@ -24,9 +23,7 @@ type Engine struct {
 	delay           time.Duration
 	depth           int
 	retries         int
-	pages           map[string]*PageReport
-	assets          map[string]*Asset
-	brokenLinks     map[string]*BrokenLink
+	pages           []pageResult
 	lastRequestTime *time.Time
 
 	client *http.Client
@@ -56,35 +53,182 @@ func New(opts Options) (*Engine, error) {
 	client.Timeout = opts.Timeout
 
 	return &Engine{
-		rootURL:     rootURL,
-		userAgent:   opts.UserAgent,
-		delay:       opts.Delay,
-		depth:       opts.Depth,
-		retries:     opts.Retries,
-		pages:       map[string]*PageReport{},
-		assets:      map[string]*Asset{},
-		brokenLinks: map[string]*BrokenLink{},
-		client:      client,
-		clock:       opts.Clock,
+		rootURL:   rootURL,
+		userAgent: opts.UserAgent,
+		delay:     opts.Delay,
+		depth:     opts.Depth,
+		retries:   opts.Retries,
+		pages:     []pageResult{},
+		client:    client,
+		clock:     opts.Clock,
 	}, nil
 }
 
 // Analyze crawls website
 func (e *Engine) Analyze(ctx context.Context) (Report, error) {
-	err := e.analyzeLink(ctx, pageLink{
-		url: e.rootURL,
-		typ: htmlparser.LinkTypeAnchor,
-	})
-	if err != nil && !errors.Is(err, context.Canceled) {
-		return Report{}, err
+	e.pages = e.analyzeLinks(ctx)
+
+	report := e.generateReport()
+
+	return report, nil
+}
+
+func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
+	depth := 0
+	links := []link{
+		{
+			url:   e.rootURL,
+			typ:   htmlparser.LinkTypeAnchor,
+			depth: 0,
+		},
+	}
+	visited := map[string]bool{}
+
+	var pages []pageResult
+
+	for len(links) > 0 {
+		if depth > e.depth {
+			break
+		}
+
+		var next []link
+
+		results, err := e.runPool(ctx, links)
+		if err != nil {
+			return pages
+		}
+
+		for _, r := range results {
+			if visited[r.key()] {
+				continue
+			}
+
+			visited[r.key()] = true
+
+			pages = append(pages, r)
+
+			if !e.isExternalURL(r.url) {
+				next = append(next, r.links...)
+			}
+		}
+
+		links = next
+		depth += 1
 	}
 
+	return pages
+}
+
+func (e *Engine) runPool(ctx context.Context, links []link) ([]pageResult, error) {
+	concurrency := 4
+	out := make(chan pageResult, concurrency)
+
+	var results []pageResult
+
+	for _, l := range links {
+		go func() {
+			r, err := e.analyzePage(ctx, l)
+			if err != nil {
+				return
+			}
+
+			select {
+			case out <- *r:
+				return
+			case <-ctx.Done():
+				return
+			}
+		}()
+	}
+
+	for range len(links) {
+		select {
+		case r, ok := <-out:
+			if !ok {
+				return results, ctx.Err()
+			}
+
+			results = append(results, r)
+		case <-ctx.Done():
+			return results, ctx.Err()
+		}
+	}
+
+	return results, nil
+}
+
+func (e *Engine) analyzePage(ctx context.Context, l link) (*pageResult, error) {
+	req, err := http.NewRequestWithContext(
+		ctx,
+		"GET",
+		l.url.String(),
+		nil,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := e.client.Do(req)
+	if errors.Is(err, context.Canceled) {
+		return nil, err
+	}
+
+	p := &pageResult{
+		url:          l.url,
+		depth:        l.depth,
+		discoveredAt: e.clock(),
+	}
+
+	if err != nil {
+		p.err = err
+		p.status = "error"
+
+		return p, nil
+	}
+
+	if resp.StatusCode >= 400 {
+		p.status = statusText(resp.Status)
+		p.statusCode = resp.StatusCode
+
+		return p, nil
+	}
+
+	p.status = statusText(resp.Status)
+	p.statusCode = resp.StatusCode
+
+	doc, err := goquery.NewDocumentFromReader(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	links := htmlparser.ExtractLinks(doc, p.url)
+
+	p.links = make([]link, len(links))
+
+	for i, l := range links {
+		p.links[i] = link{
+			url:   l.URL,
+			typ:   l.Type,
+			depth: p.depth + 1,
+		}
+	}
+
+	return p, nil
+}
+
+func (e *Engine) generateReport() Report {
 	pages := make([]PageReport, 0)
 
 	for _, page := range e.pages {
-		if page.isIncluded {
-			pages = append(pages, *page)
-		}
+		pages = append(pages, PageReport{
+			URL:          page.url,
+			Depth:        page.depth,
+			HTTPStatus:   page.statusCode,
+			Status:       page.status,
+			Error:        page.err,
+			SEO:          page.seo,
+			DiscoveredAt: page.discoveredAt,
+		})
 	}
 
 	return Report{
@@ -92,399 +236,9 @@ func (e *Engine) Analyze(ctx context.Context) (Report, error) {
 		Depth:       e.depth,
 		GeneratedAt: e.clock(),
 		Pages:       pages,
-	}, err
-}
-
-type pageLink struct {
-	url    *url.URL
-	typ    htmlparser.LinkType
-	parent *PageReport
-}
-
-func (e *Engine) analyzeLink(ctx context.Context, ln pageLink) error {
-	switch ln.typ {
-	case htmlparser.LinkTypeAnchor:
-		depth := 0
-		if ln.parent != nil {
-			depth = ln.parent.Depth + 1
-		}
-
-		analyzedPage, pageIsAnalyzed := e.pages[ln.url.String()]
-		if pageIsAnalyzed {
-			analyzedPage.Depth = min(analyzedPage.Depth, depth)
-			return nil
-		}
-
-		page := &PageReport{
-			URL:          ln.url,
-			Depth:        depth,
-			DiscoveredAt: e.clock(),
-			Assets:       map[string]*Asset{},
-			BrokenLinks:  map[string]*BrokenLink{},
-			parent:       ln.parent,
-		}
-
-		e.pages[page.URL.String()] = page
-
-		return e.analyzePage(ctx, page)
-	default:
-		foundAsset, ok := e.assets[ln.url.String()]
-		if ok {
-			ln.parent.Assets[ln.url.String()] = foundAsset
-			return nil
-		}
-
-		asset := &Asset{
-			URL:    ln.url,
-			Type:   linkTypeToAssetType(ln.typ),
-			parent: ln.parent,
-		}
-
-		e.assets[asset.URL.String()] = asset
-
-		return e.analyzeAsset(ctx, asset)
 	}
 }
 
-func (e *Engine) analyzePage(ctx context.Context, page *PageReport) error {
-	var (
-		resp   *http.Response
-		reqErr error
-	)
-
-	defer func() {
-		if resp != nil {
-			resp.Body.Close() // nolint: errcheck
-		}
-	}()
-
-	if page.parent != nil {
-		resp, reqErr = e.checkURL(ctx, page.URL)
-
-		errRecorded, err := e.processPageError(page, resp, reqErr)
-		if err != nil || errRecorded {
-			return err
-		}
-	}
-
-	if e.isExternalURL(page.URL) {
-		return nil
-	}
-
-	if resp != nil && !responseContainsDocument(resp) {
-		return nil
-	}
-
-	resp, reqErr = e.loadURL(ctx, page.URL, resp)
-
-	errIsRecorded, err := e.processPageError(page, resp, reqErr)
-	if err != nil || errIsRecorded {
-		return err
-	}
-
-	return e.processPageResponse(ctx, page, resp)
-}
-
-func (e *Engine) processPageError(
-	page *PageReport,
-	resp *http.Response,
-	reqErr error,
-) (bool, error) {
-	parent := page.parent
-	pageURL := page.URL
-
-	switch {
-	case errors.Is(reqErr, context.Canceled):
-		return false, reqErr
-	case reqErr != nil:
-		if parent == nil {
-			page.Error = reqErr
-			page.Status = "error"
-			page.isIncluded = true
-
-			page.Assets = nil
-			page.BrokenLinks = nil
-
-			return true, nil
-		}
-
-		bl := BrokenLink{
-			URL:   page.URL,
-			Error: reqErr,
-		}
-		e.brokenLinks[pageURL.String()] = &bl
-		parent.BrokenLinks[pageURL.String()] = &bl
-
-		return true, nil
-	case resp.StatusCode >= 400:
-		if parent == nil {
-			page.HTTPStatus = resp.StatusCode
-			page.Status = statusText(resp.Status)
-			page.isIncluded = true
-
-			return true, nil
-		}
-
-		bl := BrokenLink{
-			URL:        pageURL,
-			StatusCode: resp.StatusCode,
-		}
-		e.brokenLinks[pageURL.String()] = &bl
-		parent.BrokenLinks[pageURL.String()] = &bl
-
-		return true, nil
-
-	default:
-		return false, nil
-	}
-}
-
-func (e *Engine) processPageResponse(
-	ctx context.Context,
-	page *PageReport,
-	resp *http.Response,
-) error {
-	page.HTTPStatus = resp.StatusCode
-	page.Status = statusText(resp.Status)
-
-	respContentType := resp.Header.Get("Content-Type")
-
-	docType, isDocument := documentTypeFromContentType(respContentType)
-	if !isDocument {
-		page.isIncluded = true
-		return nil
-	}
-
-	err := e.processDocument(ctx, resp.Body, docType, page)
-	if errors.Is(err, context.Canceled) {
-		page.isIncluded = true
-		return err
-	}
-
-	if err != nil {
-		return err
-	}
-
-	page.isIncluded = true
-
-	return nil
-}
-
-func (e *Engine) processDocument(
-	ctx context.Context,
-	rawDocument io.Reader,
-	docType documentType,
-	page *PageReport,
-) error {
-	doc, err := goquery.NewDocumentFromReader(rawDocument)
-	if err != nil {
-		return nil
-	}
-
-	page.SEO = analyzeSEO(doc, docType)
-
-	if page.Depth == e.depth {
-		return nil
-	}
-
-	if docType != documentTypeHTML {
-		return nil
-	}
-
-	links := htmlparser.ExtractLinks(doc, e.rootURL)
-
-	for _, ln := range links {
-		if err := weburl.ValidateURL(ln.URL); err != nil {
-			continue
-		}
-
-		weburl.NormalizeURL(ln.URL)
-
-		bl, isBroken := e.brokenLinks[ln.URL.String()]
-		if isBroken {
-			page.BrokenLinks[ln.URL.String()] = bl
-			continue
-		}
-
-		err := e.analyzeLink(ctx, pageLink{
-			url:    ln.URL,
-			typ:    ln.Type,
-			parent: page,
-		})
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-func (e *Engine) analyzeAsset(ctx context.Context, asset *Asset) error {
-	var (
-		resp   *http.Response
-		reqErr error
-	)
-
-	defer func() {
-		if resp != nil {
-			resp.Body.Close() // nolint: errcheck
-		}
-	}()
-
-	resp, reqErr = e.checkURL(ctx, asset.URL)
-
-	errIsRecorded, err := e.processAssetError(asset, resp, reqErr)
-	if err != nil || errIsRecorded {
-		return err
-	}
-
-	resp, reqErr = e.loadURL(ctx, asset.URL, resp)
-
-	errIsRecorded, err = e.processAssetError(asset, resp, reqErr)
-	if err != nil || errIsRecorded {
-		return err
-	}
-
-	e.processAssetResponse(asset, resp)
-
-	return nil
-}
-
-func (*Engine) processAssetError(asset *Asset, resp *http.Response, reqErr error) (bool, error) {
-	switch {
-	case errors.Is(reqErr, context.Canceled):
-		return false, reqErr
-	case reqErr != nil:
-		asset.Error = reqErr
-		asset.parent.Assets[asset.URL.String()] = asset
-
-		return true, nil
-	case resp.StatusCode >= 400:
-		asset.StatusCode = resp.StatusCode
-		asset.parent.Assets[asset.URL.String()] = asset
-
-		return true, nil
-	default:
-		return false, nil
-	}
-}
-
-func (*Engine) processAssetResponse(asset *Asset, resp *http.Response) {
-	asset.StatusCode = resp.StatusCode
-
-	asset.parent.Assets[asset.URL.String()] = asset
-
-	bodySize, err := responseBodySize(resp)
-	if err != nil {
-		asset.Error = fmt.Errorf("failed to calculate response body size: %w", err)
-	}
-
-	asset.SizeBytes = bodySize
-}
-
-func (e *Engine) checkURL(ctx context.Context, u *url.URL) (*http.Response, error) {
-	req, err := e.prepareRequest(ctx, "HEAD", "GET", u)
-	if err != nil {
-		return nil, err
-	}
-
-	return e.doRequest(ctx, req)
-}
-
-func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResp *http.Response) (*http.Response, error) {
-	isLoaded := checkResp != nil && checkResp.Request != nil && checkResp.Request.Method == "GET"
-
-	if isLoaded {
-		return checkResp, nil
-	}
-
-	req, err := e.prepareRequest(ctx, "GET", "", u)
-	if err != nil {
-		return nil, err
-	}
-
-	return e.doRequest(ctx, req)
-}
-
-func (e *Engine) prepareRequest(
-	ctx context.Context,
-	method string,
-	altMethod string,
-	u *url.URL,
-) (*request, error) {
-	req := &request{
-		method:    method,
-		altMethod: altMethod,
-	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	if e.userAgent != "" {
-		httpReq.Header.Set("User-Agent", e.userAgent)
-	}
-
-	req.httpReq = httpReq
-
-	return req, nil
-}
-
-func (e *Engine) doRequest(ctx context.Context, req *request) (*http.Response, error) {
-	retriesLeft := e.retries
-
-	for {
-		e.waitRequestDelay(ctx)
-
-		t := e.clock()
-		e.lastRequestTime = &t
-
-		resp, err := e.client.Do(req.httpReq)
-		if errors.Is(err, context.Canceled) {
-			return nil, err
-		}
-
-		if req.shouldSwitchMethod(resp) {
-			req.switchMethod()
-			continue
-		}
-
-		shouldRetry := retriesLeft > 0 &&
-			(err != nil || isRetriableStatus(resp.StatusCode))
-
-		if shouldRetry {
-			retriesLeft--
-			continue
-		}
-
-		return resp, err
-	}
-}
-
-func (e *Engine) waitRequestDelay(ctx context.Context) {
-	if e.lastRequestTime == nil {
-		return
-	}
-
-	delay := e.delay - e.clock().Sub(*e.lastRequestTime)
-	if delay < 0 {
-		return
-	}
-
-	select {
-	case <-ctx.Done():
-		return
-	case <-time.After(delay):
-		return
-	}
-}
-
-func (e *Engine) isExternalURL(link *url.URL) bool {
-	return e.rootURL.Host != link.Host
-}
-
-func responseContainsDocument(resp *http.Response) bool {
-	_, ok := documentTypeFromContentType(resp.Header.Get("Content-Type"))
-	return ok
+func (e *Engine) isExternalURL(u *url.URL) bool {
+	return e.rootURL.Host != u.Host
 }
