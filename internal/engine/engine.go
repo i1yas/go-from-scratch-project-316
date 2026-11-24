@@ -107,10 +107,20 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 
 			switch v := r.(type) {
 			case *pageResult:
+				if v.hasError() && v.depth > 0 {
+					v.parent.brokenLinks[v.key()] = &BrokenLink{
+						URL:        v.url,
+						StatusCode: v.statusCode,
+						Error:      v.err,
+					}
+
+					continue
+				}
+
 				pages = append(pages, *v)
 				next = append(next, v.links...)
 			default:
-				break
+				continue
 			}
 		}
 
@@ -188,6 +198,8 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (*pageResult, error) {
 		url:          l.url,
 		depth:        l.depth,
 		discoveredAt: e.clock(),
+		brokenLinks:  map[string]*BrokenLink{},
+		parent:       l.parent,
 	}
 
 	if err != nil {
@@ -222,9 +234,10 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (*pageResult, error) {
 
 	for i, l := range links {
 		p.links[i] = link{
-			url:   l.URL,
-			typ:   l.Type,
-			depth: p.depth + 1,
+			url:    l.URL,
+			typ:    l.Type,
+			depth:  p.depth + 1,
+			parent: p,
 		}
 	}
 
@@ -242,6 +255,7 @@ func (e *Engine) generateReport() Report {
 			Status:       page.status,
 			Error:        page.err,
 			SEO:          page.seo,
+			BrokenLinks:  page.brokenLinks,
 			DiscoveredAt: page.discoveredAt,
 		})
 	}
