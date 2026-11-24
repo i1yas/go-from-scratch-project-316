@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
 
+	"code/internal/engine/requester"
 	"code/internal/htmlparser"
 	"code/internal/weburl"
 )
@@ -27,7 +27,7 @@ type Engine struct {
 	lastRequestTime *time.Time
 	concurrency     int
 
-	client *http.Client
+	reqstr *requester.Requester
 	clock  func() time.Time
 }
 
@@ -53,6 +53,10 @@ func New(opts Options) (*Engine, error) {
 	client := opts.HTTPClient
 	client.Timeout = opts.Timeout
 
+	reqstr := requester.NewRequester(requester.Options{
+		Client: client,
+	})
+
 	return &Engine{
 		rootURL:     rootURL,
 		userAgent:   opts.UserAgent,
@@ -61,7 +65,7 @@ func New(opts Options) (*Engine, error) {
 		retries:     opts.Retries,
 		concurrency: opts.Concurrency,
 		pages:       []pageResult{},
-		client:      client,
+		reqstr:      reqstr,
 		clock:       opts.Clock,
 	}, nil
 }
@@ -182,17 +186,12 @@ func (e *Engine) analyzeLink(ctx context.Context, l link) (result, error) {
 }
 
 func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
-	req, err := http.NewRequestWithContext(
-		ctx,
-		"GET",
-		l.url.String(),
-		nil,
-	)
+	req, err := e.reqstr.PrepareRequest(ctx, "GET", "", l.url)
 	if err != nil {
 		return nil, err
 	}
 
-	resp, err := e.client.Do(req)
+	resp, err := e.reqstr.Do(req)
 	if errors.Is(err, context.Canceled) {
 		return nil, err
 	}
