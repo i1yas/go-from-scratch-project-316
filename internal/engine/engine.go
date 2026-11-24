@@ -232,15 +232,21 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (*pageResult, error) {
 
 	links := htmlparser.ExtractLinks(doc, p.url)
 
-	p.links = make([]link, len(links))
+	p.links = make([]link, 0, len(links))
 
-	for i, l := range links {
-		p.links[i] = link{
+	for _, l := range links {
+		if err := weburl.ValidateURL(l.URL); err != nil {
+			continue
+		}
+
+		weburl.NormalizeURL(l.URL)
+
+		p.links = append(p.links, link{
 			url:    l.URL,
 			typ:    l.Type,
 			depth:  p.depth + 1,
 			parent: p,
-		}
+		})
 	}
 
 	return p, nil
