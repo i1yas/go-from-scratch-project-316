@@ -228,13 +228,13 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 		return nil, err
 	}
 
-	_, isDocument := documentTypeFromContentType(resp.Header.Get("Content-Type"))
+	docType, isDocument := documentTypeFromContentType(resp.Header.Get("Content-Type"))
 
 	if !isDocument {
 		return &omitedResult{}, nil
 	}
 
-	// TODO: analyze seo
+	p.seo = analyzeSEO(doc, docType)
 
 	links := htmlparser.ExtractLinks(doc, p.url)
 
