@@ -25,6 +25,7 @@ type Engine struct {
 	retries         int
 	pages           []pageResult
 	lastRequestTime *time.Time
+	concurrency     int
 
 	client *http.Client
 	clock  func() time.Time
@@ -53,14 +54,15 @@ func New(opts Options) (*Engine, error) {
 	client.Timeout = opts.Timeout
 
 	return &Engine{
-		rootURL:   rootURL,
-		userAgent: opts.UserAgent,
-		delay:     opts.Delay,
-		depth:     opts.Depth,
-		retries:   opts.Retries,
-		pages:     []pageResult{},
-		client:    client,
-		clock:     opts.Clock,
+		rootURL:     rootURL,
+		userAgent:   opts.UserAgent,
+		delay:       opts.Delay,
+		depth:       opts.Depth,
+		retries:     opts.Retries,
+		concurrency: opts.Concurrency,
+		pages:       []pageResult{},
+		client:      client,
+		clock:       opts.Clock,
 	}, nil
 }
 
@@ -134,8 +136,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 }
 
 func (e *Engine) runPool(ctx context.Context, links []link) ([]result, error) {
-	concurrency := 4
-	out := make(chan result, concurrency)
+	out := make(chan result, e.concurrency)
 
 	var results []result
 
