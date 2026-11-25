@@ -20,6 +20,7 @@ type pageResult struct {
 	statusCode   int
 	err          error
 	depth        int
+	assets       map[string]*assetResult
 	brokenLinks  map[string]*BrokenLink
 	discoveredAt time.Time
 	parent       *pageResult
@@ -33,6 +34,21 @@ func (p *pageResult) hasError() bool {
 
 func (p *pageResult) key() string {
 	return p.url.String()
+}
+
+type assetResult struct {
+	url        *url.URL
+	typ        AssetType
+	statusCode int
+	sizeBytes  int64
+	err        error
+	parent     *pageResult
+}
+
+func (*assetResult) isResult() {}
+
+func (a *assetResult) key() string {
+	return a.url.String()
 }
 
 type omitedResult struct{}

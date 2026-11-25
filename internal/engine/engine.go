@@ -88,6 +88,9 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 			depth: 0,
 		},
 	}
+
+	assets := map[string]*assetResult{}
+
 	visited := map[string]bool{
 		e.rootURL.String(): true,
 	}
@@ -125,6 +128,12 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 					for _, l := range v.links {
 						linkURL := l.url.String()
 
+						cachedAsset, ok := assets[linkURL]
+						if ok {
+							v.assets[linkURL] = cachedAsset
+							continue
+						}
+
 						if visited[linkURL] {
 							continue
 						}
@@ -134,6 +143,9 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 						next = append(next, l)
 					}
 				}
+			case *assetResult:
+				assets[v.key()] = v
+				v.parent.assets[v.key()] = v
 
 			default:
 				break
@@ -189,7 +201,7 @@ func (e *Engine) analyzeLink(ctx context.Context, l link) (result, error) {
 	case htmlparser.LinkTypeAnchor:
 		return e.analyzePage(ctx, l)
 	default:
-		return nil, nil
+		return e.analyzeAsset(ctx, l)
 	}
 }
 
@@ -208,6 +220,7 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 		url:          l.url,
 		depth:        l.depth,
 		discoveredAt: e.clock(),
+		assets:       map[string]*assetResult{},
 		brokenLinks:  map[string]*BrokenLink{},
 		parent:       l.parent,
 	}
@@ -266,10 +279,56 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 	return p, nil
 }
 
+func (e *Engine) analyzeAsset(ctx context.Context, l link) (*assetResult, error) {
+	asset := &assetResult{
+		url:    l.url,
+		typ:    linkTypeToAssetType(l.typ),
+		parent: l.parent,
+	}
+
+	req, err := e.reqstr.PrepareRequest(ctx, "GET", "", l.url)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := e.reqstr.Do(req)
+	if err != nil {
+		asset.err = err
+		return asset, nil
+	}
+
+	if resp.StatusCode >= 400 {
+		asset.statusCode = resp.StatusCode
+		return asset, nil
+	}
+
+	sizeBytes, err := responseBodySize(resp)
+	if err != nil {
+		return nil, err
+	}
+
+	asset.statusCode = resp.StatusCode
+	asset.sizeBytes = sizeBytes
+
+	return asset, nil
+}
+
 func (e *Engine) generateReport() Report {
 	pages := make([]PageReport, 0)
 
 	for _, page := range e.pages {
+		assets := make(map[string]*Asset, len(page.assets))
+
+		for key, asset := range page.assets {
+			assets[key] = &Asset{
+				URL:        asset.url,
+				Type:       asset.typ,
+				StatusCode: asset.statusCode,
+				SizeBytes:  asset.sizeBytes,
+				Error:      asset.err,
+			}
+		}
+
 		pages = append(pages, PageReport{
 			URL:          page.url,
 			Depth:        page.depth,
@@ -277,6 +336,7 @@ func (e *Engine) generateReport() Report {
 			Status:       page.status,
 			Error:        page.err,
 			SEO:          page.seo,
+			Assets:       assets,
 			BrokenLinks:  page.brokenLinks,
 			DiscoveredAt: page.discoveredAt,
 		})
