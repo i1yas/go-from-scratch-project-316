@@ -231,8 +231,7 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 		}
 	}
 
-	// TODO: reuse body from check if switched to GET
-	resp, reqErr = e.loadURL(ctx, l.url)
+	resp, reqErr = e.loadURL(ctx, l.url, resp)
 	if errors.Is(reqErr, context.Canceled) {
 		return nil, reqErr
 	}
@@ -324,7 +323,7 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (*assetResult, error)
 		return asset, nil
 	}
 
-	resp, reqErr = e.loadURL(ctx, l.url)
+	resp, reqErr = e.loadURL(ctx, l.url, resp)
 	if errors.Is(reqErr, context.Canceled) {
 		return nil, reqErr
 	}
@@ -404,7 +403,13 @@ func (e *Engine) checkURL(ctx context.Context, u *url.URL) (*http.Response, erro
 	return e.reqstr.Do(req)
 }
 
-func (e *Engine) loadURL(ctx context.Context, u *url.URL) (*http.Response, error) {
+func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResp *http.Response) (*http.Response, error) {
+	shouldReuseCheckResp := checkResp != nil && checkResp.Request != nil && checkResp.Request.Method == "GET"
+
+	if shouldReuseCheckResp {
+		return checkResp, nil
+	}
+
 	req, err := e.reqstr.PrepareRequest(ctx, "GET", "", u)
 	if err != nil {
 		return nil, err
