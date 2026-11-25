@@ -89,8 +89,11 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 	}
 
 	assets := map[string]*assetResult{}
-
 	assetToPageMapper := map[string][]*pageResult{}
+
+	brokenLinks := map[string]*BrokenLink{}
+
+	pageToParentsMapper := map[string][]*pageResult{}
 
 	visited := map[string]bool{
 		e.rootURL.String(): true,
@@ -113,12 +116,15 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 		for _, r := range results {
 			switch v := r.(type) {
 			case *pageResult:
+				visited[v.key()] = true
+
 				if v.hasError() && v.depth > 0 {
-					v.parent.brokenLinks[v.key()] = &BrokenLink{
+					bl := &BrokenLink{
 						URL:        v.url,
 						StatusCode: v.statusCode,
 						Error:      v.err,
 					}
+					brokenLinks[v.key()] = bl
 
 					break
 				}
@@ -131,6 +137,8 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 
 						if l.typ != htmlparser.LinkTypeAnchor {
 							assetToPageMapper[linkURL] = append(assetToPageMapper[linkURL], v)
+						} else {
+							pageToParentsMapper[linkURL] = append(pageToParentsMapper[linkURL], v)
 						}
 
 						if visited[linkURL] {
@@ -165,6 +173,17 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 
 		for _, p := range pagesWithAsset {
 			p.assets[assetURL] = asset
+		}
+	}
+
+	for childPageURL, parentPages := range pageToParentsMapper {
+		bl, isBroken := brokenLinks[childPageURL]
+		if !isBroken {
+			continue
+		}
+
+		for _, parentPage := range parentPages {
+			parentPage.brokenLinks[childPageURL] = bl
 		}
 	}
 
