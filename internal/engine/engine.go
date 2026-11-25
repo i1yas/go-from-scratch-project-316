@@ -116,29 +116,30 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 		for _, r := range results {
 			switch v := r.(type) {
 			case *pageResult:
-				visited[v.key()] = true
+				page := v
 
-				if v.hasError() && v.depth > 0 {
+				visited[page.key()] = true
+
+				if page.hasError() && page.depth > 0 {
 					bl := &BrokenLink{
-						URL:        v.url,
-						StatusCode: v.statusCode,
-						Error:      v.err,
+						URL:        page.url,
+						StatusCode: page.statusCode,
+						Error:      page.err,
 					}
-					brokenLinks[v.key()] = bl
-
+					brokenLinks[page.key()] = bl
 					break
 				}
 
-				if e.isInternalURL(v.url) {
-					pages = append(pages, *v)
+				if e.isInternalURL(page.url) {
+					pages = append(pages, *page)
 
-					for _, l := range v.links {
+					for _, l := range page.links {
 						linkURL := l.url.String()
 
 						if l.typ != htmlparser.LinkTypeAnchor {
-							assetToParentsMapper[linkURL] = append(assetToParentsMapper[linkURL], v)
+							assetToParentsMapper[linkURL] = append(assetToParentsMapper[linkURL], page)
 						} else {
-							pageToParentsMapper[linkURL] = append(pageToParentsMapper[linkURL], v)
+							pageToParentsMapper[linkURL] = append(pageToParentsMapper[linkURL], page)
 						}
 
 						if visited[linkURL] {
