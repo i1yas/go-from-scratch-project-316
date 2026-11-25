@@ -89,7 +89,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 	}
 
 	assets := map[string]*assetResult{}
-	assetToPageMapper := map[string][]*pageResult{}
+	assetToParentsMapper := map[string][]*pageResult{}
 
 	brokenLinks := map[string]*BrokenLink{}
 
@@ -136,7 +136,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 						linkURL := l.url.String()
 
 						if l.typ != htmlparser.LinkTypeAnchor {
-							assetToPageMapper[linkURL] = append(assetToPageMapper[linkURL], v)
+							assetToParentsMapper[linkURL] = append(assetToParentsMapper[linkURL], v)
 						} else {
 							pageToParentsMapper[linkURL] = append(pageToParentsMapper[linkURL], v)
 						}
@@ -165,7 +165,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 
 	// NOTE: adding assets to pages after all links are analyzed
 	// this ensures that asset result was already processed
-	for assetURL, pagesWithAsset := range assetToPageMapper {
+	for assetURL, pagesWithAsset := range assetToParentsMapper {
 		asset, ok := assets[assetURL]
 		if !ok {
 			continue
