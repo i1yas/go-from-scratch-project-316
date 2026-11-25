@@ -88,7 +88,9 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 			depth: 0,
 		},
 	}
-	visited := map[string]bool{}
+	visited := map[string]bool{
+		e.rootURL.String(): true,
+	}
 
 	var pages []pageResult
 
@@ -105,12 +107,6 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 		}
 
 		for _, r := range results {
-			if visited[r.key()] {
-				continue
-			}
-
-			visited[r.key()] = true
-
 			switch v := r.(type) {
 			case *pageResult:
 				if v.hasError() && v.depth > 0 {
@@ -120,15 +116,27 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 						Error:      v.err,
 					}
 
-					continue
+					break
 				}
 
 				if e.isInternalURL(v.url) {
 					pages = append(pages, *v)
-					next = append(next, v.links...)
+
+					for _, l := range v.links {
+						linkURL := l.url.String()
+
+						if visited[linkURL] {
+							continue
+						}
+
+						visited[linkURL] = true
+
+						next = append(next, l)
+					}
 				}
+
 			default:
-				continue
+				break
 			}
 		}
 
