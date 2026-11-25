@@ -310,19 +310,26 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (*assetResult, error)
 		parent: l.parent,
 	}
 
-	req, err := e.reqstr.PrepareRequest(ctx, "GET", "", l.url)
-	if err != nil {
-		return nil, err
+	var (
+		resp   *http.Response
+		reqErr error
+	)
+
+	resp, reqErr = e.checkURL(ctx, l.url)
+	if errors.Is(reqErr, context.Canceled) {
+		return nil, reqErr
 	}
 
-	resp, err := e.reqstr.Do(req)
-	if err != nil {
-		asset.err = err
+	if e.handleAssetError(asset, resp, reqErr) {
 		return asset, nil
 	}
 
-	if resp.StatusCode >= 400 {
-		asset.statusCode = resp.StatusCode
+	resp, reqErr = e.loadURL(ctx, l.url)
+	if errors.Is(reqErr, context.Canceled) {
+		return nil, reqErr
+	}
+
+	if e.handleAssetError(asset, resp, reqErr) {
 		return asset, nil
 	}
 
@@ -335,6 +342,20 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (*assetResult, error)
 	asset.sizeBytes = sizeBytes
 
 	return asset, nil
+}
+
+func (e *Engine) handleAssetError(asset *assetResult, resp *http.Response, reqErr error) bool {
+	if reqErr != nil {
+		asset.err = reqErr
+		return true
+	}
+
+	if resp.StatusCode >= 400 {
+		asset.statusCode = resp.StatusCode
+		return true
+	}
+
+	return false
 }
 
 func (e *Engine) generateReport() Report {
