@@ -110,7 +110,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 		var next []link
 
 		results, err := e.runPool(ctx, links)
-		if err != nil {
+		if err != nil && !errors.Is(err, context.Canceled) {
 			return err
 		}
 
@@ -190,7 +190,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 		}
 	}
 
-	return nil
+	return ctx.Err()
 }
 
 func (e *Engine) runPool(ctx context.Context, links []link) ([]result, error) {
