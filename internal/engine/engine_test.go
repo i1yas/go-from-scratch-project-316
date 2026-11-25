@@ -1039,9 +1039,11 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 
 func TestEngineAnalyze_Assets(t *testing.T) {
 	pageContent := loadFixture(t, "page-with-assets.html")
+	nestedPageContent := generatePageWithLinks([]string{"/style.css"})
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/":            {Status: 200, Body: pageContent, ContentType: "text/html"},
+		"/nested":      {Status: 200, Body: nestedPageContent, ContentType: "text/html"},
 		"/style.css":   {Status: 200},
 		"/script.js":   {Fn: tu.HijackAndCloseHandler(t)},
 		"/image-1.png": {Status: 200, Body: make([]byte, 121), OmitContentLength: true},
@@ -1094,6 +1096,20 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 						URL:        testURL(t, "http://test.com/image-3.png"),
 						Type:       AssetTypeImage,
 						StatusCode: 404,
+						SizeBytes:  0,
+					},
+				},
+			},
+			{
+				URL:        testURL(t, "http://test.com/nested"),
+				Depth:      1,
+				HTTPStatus: 200,
+				Status:     "ok",
+				Assets: map[string]*Asset{
+					"http://test.com/style.css": {
+						URL:        testURL(t, "http://test.com/style.css"),
+						Type:       AssetTypeStyle,
+						StatusCode: 200,
 						SizeBytes:  0,
 					},
 				},
