@@ -64,6 +64,11 @@ func (r *Requester) Do(request Request) (*http.Response, error) {
 			return nil, err
 		}
 
+		if resp != nil && request.shouldSwitchMethod(resp) {
+			request.switchMethod()
+			continue
+		}
+
 		if retiresLeft > 0 && (err != nil || isRetriableStatus(resp.StatusCode)) {
 			retiresLeft--
 			continue

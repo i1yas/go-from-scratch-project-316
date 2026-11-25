@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"time"
 
@@ -204,16 +205,6 @@ func (e *Engine) analyzeLink(ctx context.Context, l link) (result, error) {
 }
 
 func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
-	req, err := e.reqstr.PrepareRequest(ctx, "GET", "", l.url)
-	if err != nil {
-		return nil, err
-	}
-
-	resp, err := e.reqstr.Do(req)
-	if errors.Is(err, context.Canceled) {
-		return nil, err
-	}
-
 	p := &pageResult{
 		url:          l.url,
 		depth:        l.depth,
@@ -223,17 +214,30 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 		parent:       l.parent,
 	}
 
-	if err != nil {
-		p.err = err
-		p.status = "error"
+	var (
+		resp   *http.Response
+		reqErr error
+	)
 
-		return p, nil
+	if p.depth != 0 {
+		resp, reqErr = e.checkURL(ctx, l.url)
+
+		if errors.Is(reqErr, context.Canceled) {
+			return nil, reqErr
+		}
+
+		if e.handlePageError(p, resp, reqErr) {
+			return p, nil
+		}
 	}
 
-	if resp.StatusCode >= 400 {
-		p.status = statusText(resp.Status)
-		p.statusCode = resp.StatusCode
+	// TODO: reuse body from check if switched to GET
+	resp, reqErr = e.loadURL(ctx, l.url)
+	if errors.Is(reqErr, context.Canceled) {
+		return nil, reqErr
+	}
 
+	if e.handlePageError(p, resp, reqErr) {
 		return p, nil
 	}
 
@@ -279,6 +283,24 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 	}
 
 	return p, nil
+}
+
+func (e *Engine) handlePageError(page *pageResult, resp *http.Response, reqErr error) bool {
+	if reqErr != nil {
+		page.err = reqErr
+		page.status = "error"
+
+		return true
+	}
+
+	if resp.StatusCode >= 400 {
+		page.status = statusText(resp.Status)
+		page.statusCode = resp.StatusCode
+
+		return true
+	}
+
+	return false
 }
 
 func (e *Engine) analyzeAsset(ctx context.Context, l link) (*assetResult, error) {
@@ -350,6 +372,24 @@ func (e *Engine) generateReport() Report {
 		GeneratedAt: e.clock(),
 		Pages:       pages,
 	}
+}
+
+func (e *Engine) checkURL(ctx context.Context, u *url.URL) (*http.Response, error) {
+	req, err := e.reqstr.PrepareRequest(ctx, "HEAD", "GET", u)
+	if err != nil {
+		return nil, err
+	}
+
+	return e.reqstr.Do(req)
+}
+
+func (e *Engine) loadURL(ctx context.Context, u *url.URL) (*http.Response, error) {
+	req, err := e.reqstr.PrepareRequest(ctx, "GET", "", u)
+	if err != nil {
+		return nil, err
+	}
+
+	return e.reqstr.Do(req)
 }
 
 func (e *Engine) isInternalURL(u *url.URL) bool {
