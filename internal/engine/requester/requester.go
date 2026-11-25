@@ -10,22 +10,25 @@ import (
 // Requester performs requests with retries and delays, can switch method on error
 // Uses given [http.Client]
 type Requester struct {
-	retries int
-	client  *http.Client
+	retries   int
+	userAgent string
+	client    *http.Client
 }
 
 // Options contains options for [Requester]
 type Options struct {
 	// TODO: add delay, user-agent
-	Retries int
-	Client  *http.Client
+	Retries   int
+	UserAgent string
+	Client    *http.Client
 }
 
 // NewRequester creates configured [Requester]
 func NewRequester(opts Options) *Requester {
 	return &Requester{
-		retries: opts.Retries,
-		client:  opts.Client,
+		retries:   opts.Retries,
+		userAgent: opts.UserAgent,
+		client:    opts.Client,
 	}
 }
 
@@ -38,6 +41,10 @@ func (r *Requester) PrepareRequest(
 	httpReq, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
 	if err != nil {
 		return Request{}, err
+	}
+
+	if r.userAgent != "" {
+		httpReq.Header.Set("User-Agent", r.userAgent)
 	}
 
 	return Request{

@@ -19,7 +19,6 @@ var ErrInvalidRootURL = errors.New("invalid root url")
 // Engine is crawler engine
 type Engine struct {
 	rootURL         *url.URL
-	userAgent       string
 	delay           time.Duration
 	depth           int
 	pages           []pageResult
@@ -53,13 +52,13 @@ func New(opts Options) (*Engine, error) {
 	client.Timeout = opts.Timeout
 
 	reqstr := requester.NewRequester(requester.Options{
-		Retries: opts.Retries,
-		Client:  client,
+		Retries:   opts.Retries,
+		UserAgent: opts.UserAgent,
+		Client:    client,
 	})
 
 	return &Engine{
 		rootURL:     rootURL,
-		userAgent:   opts.UserAgent,
 		delay:       opts.Delay,
 		depth:       opts.Depth,
 		concurrency: opts.Concurrency,
