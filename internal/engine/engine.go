@@ -264,6 +264,10 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 		if e.handlePageError(p, resp, reqErr) {
 			return p, nil
 		}
+
+		if !responseContainsDocument(resp) || e.isExternalURL(p.url) {
+			return &omitedResult{}, nil
+		}
 	}
 
 	resp, reqErr = e.loadURL(ctx, l.url, resp)
@@ -455,4 +459,8 @@ func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResp *http.Respon
 
 func (e *Engine) isInternalURL(u *url.URL) bool {
 	return e.rootURL.Host == u.Host
+}
+
+func (e *Engine) isExternalURL(u *url.URL) bool {
+	return !e.isInternalURL(u)
 }

@@ -1,6 +1,9 @@
 package engine
 
-import "strings"
+import (
+	"net/http"
+	"strings"
+)
 
 type documentType string
 
@@ -31,4 +34,9 @@ func documentTypeFromContentType(contentType string) (documentType, bool) {
 	}
 
 	return docType, true
+}
+
+func responseContainsDocument(resp *http.Response) bool {
+	_, isDocument := documentTypeFromContentType(resp.Header.Get("Content-Type"))
+	return isDocument
 }
