@@ -90,6 +90,8 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 
 	assets := map[string]*assetResult{}
 
+	assetToPageMapper := map[string][]*pageResult{}
+
 	visited := map[string]bool{
 		e.rootURL.String(): true,
 	}
@@ -127,10 +129,8 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 					for _, l := range v.links {
 						linkURL := l.url.String()
 
-						cachedAsset, ok := assets[linkURL]
-						if ok {
-							v.assets[linkURL] = cachedAsset
-							continue
+						if l.typ != htmlparser.LinkTypeAnchor {
+							assetToPageMapper[linkURL] = append(assetToPageMapper[linkURL], v)
 						}
 
 						if visited[linkURL] {
@@ -144,7 +144,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 				}
 			case *assetResult:
 				assets[v.key()] = v
-				v.parent.assets[v.key()] = v
+				visited[v.key()] = true
 
 			default:
 				break
@@ -153,6 +153,19 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 
 		links = next
 		depth += 1
+	}
+
+	// NOTE: adding assets to pages after all links are analyzed
+	// this ensures that asset result was already processed
+	for assetURL, pagesWithAsset := range assetToPageMapper {
+		asset, ok := assets[assetURL]
+		if !ok {
+			continue
+		}
+
+		for _, p := range pagesWithAsset {
+			p.assets[assetURL] = asset
+		}
 	}
 
 	return pages
