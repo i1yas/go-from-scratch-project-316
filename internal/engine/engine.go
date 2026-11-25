@@ -71,14 +71,17 @@ func New(opts Options) (*Engine, error) {
 
 // Analyze crawls website
 func (e *Engine) Analyze(ctx context.Context) (Report, error) {
-	e.pages = e.analyzeLinks(ctx)
+	err := e.analyzeLinks(ctx)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		return Report{}, err
+	}
 
 	report := e.generateReport()
 
-	return report, nil
+	return report, err
 }
 
-func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
+func (e *Engine) analyzeLinks(ctx context.Context) error {
 	depth := 0
 	links := []link{
 		{
@@ -99,8 +102,6 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 		e.rootURL.String(): true,
 	}
 
-	var pages []pageResult
-
 	for len(links) > 0 {
 		if depth > e.depth {
 			break
@@ -110,7 +111,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 
 		results, err := e.runPool(ctx, links)
 		if err != nil {
-			return pages
+			return err
 		}
 
 		for _, r := range results {
@@ -127,11 +128,12 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 						Error:      page.err,
 					}
 					brokenLinks[page.key()] = bl
+
 					break
 				}
 
 				if e.isInternalURL(page.url) {
-					pages = append(pages, *page)
+					e.pages = append(e.pages, *page)
 
 					for _, l := range page.links {
 						linkURL := l.url.String()
@@ -188,7 +190,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) []pageResult {
 		}
 	}
 
-	return pages
+	return nil
 }
 
 func (e *Engine) runPool(ctx context.Context, links []link) ([]result, error) {
