@@ -2,6 +2,7 @@ package requester
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 )
@@ -9,19 +10,22 @@ import (
 // Requester performs requests with retries and delays, can switch method on error
 // Uses given [http.Client]
 type Requester struct {
-	client *http.Client
+	retries int
+	client  *http.Client
 }
 
 // Options contains options for [Requester]
 type Options struct {
-	// TODO: add retires, delay, user-agent
-	Client *http.Client
+	// TODO: add delay, user-agent
+	Retries int
+	Client  *http.Client
 }
 
 // NewRequester creates configured [Requester]
 func NewRequester(opts Options) *Requester {
 	return &Requester{
-		client: opts.Client,
+		retries: opts.Retries,
+		client:  opts.Client,
 	}
 }
 
@@ -45,7 +49,21 @@ func (r *Requester) PrepareRequest(
 
 // Do sends given [Request]
 func (r *Requester) Do(request Request) (*http.Response, error) {
-	return r.client.Do(request.httpReq)
+	retiresLeft := r.retries
+
+	for {
+		resp, err := r.client.Do(request.httpReq)
+		if errors.Is(err, context.Canceled) {
+			return nil, err
+		}
+
+		if retiresLeft > 0 && (err != nil || isRetriableStatus(resp.StatusCode)) {
+			retiresLeft--
+			continue
+		}
+
+		return resp, err
+	}
 }
 
 // Request contains prepared request
@@ -65,4 +83,8 @@ func (req Request) shouldSwitchMethod(resp *http.Response) bool {
 
 func (req Request) switchMethod() {
 	req.httpReq.Method = req.altMethod
+}
+
+func isRetriableStatus(statusCode int) bool {
+	return statusCode == 429 || statusCode >= 500
 }

@@ -8,10 +8,6 @@ import (
 	"unicode"
 )
 
-func isRetriableStatus(statusCode int) bool {
-	return statusCode == 429 || statusCode >= 500
-}
-
 func statusText(statusLine string) string {
 	for i, r := range statusLine {
 		if unicode.IsSpace(r) {
