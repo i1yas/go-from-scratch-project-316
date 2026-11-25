@@ -22,7 +22,6 @@ type Engine struct {
 	userAgent       string
 	delay           time.Duration
 	depth           int
-	retries         int
 	pages           []pageResult
 	lastRequestTime *time.Time
 	concurrency     int
@@ -54,7 +53,8 @@ func New(opts Options) (*Engine, error) {
 	client.Timeout = opts.Timeout
 
 	reqstr := requester.NewRequester(requester.Options{
-		Client: client,
+		Retries: opts.Retries,
+		Client:  client,
 	})
 
 	return &Engine{
@@ -62,7 +62,6 @@ func New(opts Options) (*Engine, error) {
 		userAgent:   opts.UserAgent,
 		delay:       opts.Delay,
 		depth:       opts.Depth,
-		retries:     opts.Retries,
 		concurrency: opts.Concurrency,
 		pages:       []pageResult{},
 		reqstr:      reqstr,
@@ -252,6 +251,10 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 	docType, isDocument := documentTypeFromContentType(resp.Header.Get("Content-Type"))
 
 	if !isDocument {
+		if p.depth == 0 {
+			return p, nil
+		}
+
 		return &omitedResult{}, nil
 	}
 
