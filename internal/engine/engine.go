@@ -194,40 +194,21 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 
 func (e *Engine) runPool(ctx context.Context, links []link) ([]result, error) {
 	sem := make(chan struct{}, e.concurrency)
-	out := make(chan result, e.concurrency)
+	resultsCh := make(chan result, e.concurrency)
 
 	var results []result
 
 	for _, l := range links {
-		go func() {
-			select {
-			case sem <- struct{}{}:
-				break
-			case <-ctx.Done():
-				return
-			}
-
-			defer func() {
-				<-sem
-			}()
-
-			r, err := e.analyzeLink(ctx, l)
-			if err != nil {
-				return
-			}
-
-			select {
-			case out <- r:
-				return
-			case <-ctx.Done():
-				return
-			}
-		}()
+		go e.worker(ctx, workerParams{
+			sem:     sem,
+			results: resultsCh,
+			link:    l,
+		})
 	}
 
 	for range len(links) {
 		select {
-		case r, ok := <-out:
+		case r, ok := <-resultsCh:
 			if !ok {
 				return results, ctx.Err()
 			}
@@ -239,6 +220,40 @@ func (e *Engine) runPool(ctx context.Context, links []link) ([]result, error) {
 	}
 
 	return results, nil
+}
+
+type workerParams struct {
+	sem     chan struct{}
+	results chan result
+	link    link
+}
+
+func (e *Engine) worker(ctx context.Context, params workerParams) {
+	sem := params.sem
+	results := params.results
+
+	select {
+	case sem <- struct{}{}:
+		break
+	case <-ctx.Done():
+		return
+	}
+
+	defer func() {
+		<-sem
+	}()
+
+	r, err := e.analyzeLink(ctx, params.link)
+	if err != nil {
+		return
+	}
+
+	select {
+	case results <- r:
+		return
+	case <-ctx.Done():
+		return
+	}
 }
 
 func (e *Engine) analyzeLink(ctx context.Context, l link) (result, error) {
