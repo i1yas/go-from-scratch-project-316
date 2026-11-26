@@ -752,7 +752,10 @@ func TestEngineAnalyze_Timeout(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		got, err := e.Analyze(t.Context())
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+		defer cancel()
+
+		got, err := e.Analyze(ctx)
 		require.NoError(t, err)
 
 		want := Report{
@@ -791,7 +794,10 @@ func TestEngineAnalyze_Timeout(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		got, err := e.Analyze(t.Context())
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+		defer cancel()
+
+		got, err := e.Analyze(ctx)
 		require.NoError(t, err)
 
 		want := Report{
