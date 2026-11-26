@@ -116,6 +116,8 @@ func TestFormatReport(t *testing.T) {
 						URL:          testURL(t, "http://test.com"),
 						Depth:        0,
 						Status:       "error",
+						Assets:       map[string]*engine.Asset{},
+						BrokenLinks:  map[string]*engine.BrokenLink{},
 						Error:        errors.New("some error details"),
 						DiscoveredAt: testTime(t),
 					},

@@ -94,13 +94,13 @@ func convertReport(report engine.Report) Report {
 }
 
 func convertPageReport(page engine.PageReport) PageReport {
-	var assets []Asset
-	if page.Assets != nil {
-		assets = make([]Asset, 0, len(page.Assets))
-	}
+	var (
+		assets      []Asset
+		brokenLinks []BrokenLink
+	)
 
-	var brokenLinks []BrokenLink
-	if page.BrokenLinks != nil {
+	if page.Error == nil {
+		assets = make([]Asset, 0, len(page.Assets))
 		brokenLinks = make([]BrokenLink, 0, len(page.BrokenLinks))
 	}
 
