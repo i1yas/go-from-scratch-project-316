@@ -107,62 +107,12 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 			break
 		}
 
-		var next []link
-
 		results, err := e.processLinksBatch(ctx, links)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			return err
 		}
 
-		for _, r := range results {
-			switch v := r.(type) {
-			case *pageResult:
-				page := v
-
-				e.visitedLinks[page.key()] = true
-
-				if page.hasError() && page.depth > 0 {
-					bl := &BrokenLink{
-						URL:        page.url,
-						StatusCode: page.statusCode,
-						Error:      page.err,
-					}
-					e.brokenLinks[page.key()] = bl
-
-					break
-				}
-
-				if e.isInternalURL(page.url) {
-					e.pages = append(e.pages, *page)
-
-					for _, l := range page.links {
-						linkURL := l.url.String()
-
-						if l.typ != htmlparser.LinkTypeAnchor {
-							e.assetToParentsMapper[linkURL] = append(e.assetToParentsMapper[linkURL], page)
-						} else {
-							e.pageToParentsMapper[linkURL] = append(e.pageToParentsMapper[linkURL], page)
-						}
-
-						if e.visitedLinks[linkURL] {
-							continue
-						}
-
-						e.visitedLinks[linkURL] = true
-
-						next = append(next, l)
-					}
-				}
-			case *assetResult:
-				e.assets[v.key()] = v
-				e.visitedLinks[v.key()] = true
-
-			default:
-				break
-			}
-		}
-
-		links = next
+		links = e.processResults(results)
 		depth++
 	}
 
@@ -191,6 +141,65 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 	}
 
 	return ctx.Err()
+}
+
+func (e *Engine) processResults(results []result) []link {
+	var nextLinks []link
+
+	for _, r := range results {
+		switch v := r.(type) {
+		case *pageResult:
+			nextLinks = append(nextLinks, e.processPageResult(v)...)
+		case *assetResult:
+			e.assets[v.key()] = v
+			e.visitedLinks[v.key()] = true
+		default:
+			break
+		}
+	}
+
+	return nextLinks
+}
+
+func (e *Engine) processPageResult(page *pageResult) []link {
+	var nextLinks []link
+
+	e.visitedLinks[page.key()] = true
+
+	if page.hasError() && page.depth > 0 {
+		bl := &BrokenLink{
+			URL:        page.url,
+			StatusCode: page.statusCode,
+			Error:      page.err,
+		}
+		e.brokenLinks[page.key()] = bl
+
+		return nil
+	}
+
+	if e.isInternalURL(page.url) {
+		e.pages = append(e.pages, *page)
+
+		for _, l := range page.links {
+			linkURL := l.url.String()
+
+			if l.typ != htmlparser.LinkTypeAnchor {
+				e.assetToParentsMapper[linkURL] = append(e.assetToParentsMapper[linkURL], page)
+			} else {
+				e.pageToParentsMapper[linkURL] = append(e.pageToParentsMapper[linkURL], page)
+			}
+
+			if e.visitedLinks[linkURL] {
+				continue
+			}
+
+			e.visitedLinks[linkURL] = true
+
+			nextLinks = append(nextLinks, l)
+		}
+	}
+
+	return nextLinks
 }
 
 func (e *Engine) processLinksBatch(ctx context.Context, links []link) ([]result, error) {
