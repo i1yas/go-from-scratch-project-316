@@ -1144,7 +1144,7 @@ func TestEngineAnalyze_BrokenLinks(t *testing.T) {
 		"/":         {Status: 200, Body: rootPageContent, ContentType: "text/html"},
 		"/nested":   {Status: 200, Body: nestedPageContent, ContentType: "text/html"},
 		"/broken-1": {Fn: tu.HijackAndCloseHandler(t)},
-		"/broken-2": {Fn: func(w http.ResponseWriter, r *http.Request) {
+		"/broken-2": {Fn: func(w http.ResponseWriter, _ *http.Request) {
 			time.Sleep(time.Millisecond * 20)
 
 			w.WriteHeader(500)
@@ -1278,7 +1278,7 @@ func TestEngineAnalyze_Concurrency(t *testing.T) {
 
 			defer close(blockReq)
 
-			blockingHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			blockingHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 				atomic.AddInt32(&pendingRequests, 1)
 				defer atomic.AddInt32(&pendingRequests, -1)
 
@@ -1286,7 +1286,7 @@ func TestEngineAnalyze_Concurrency(t *testing.T) {
 			})
 
 			server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-				"/": {Fn: func(w http.ResponseWriter, r *http.Request) {
+				"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
 					atomic.AddInt32(&pendingRequests, 1)
 					defer atomic.AddInt32(&pendingRequests, -1)
 
@@ -1406,12 +1406,12 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 			_, err := w.Write(generatePageWithLinks([]string{"/deep/nested"}))
 			require.NoError(t, err)
 		}},
-		"/broken": {Fn: func(w http.ResponseWriter, r *http.Request) {
+		"/broken": {Fn: func(w http.ResponseWriter, _ *http.Request) {
 			reqStarted <- struct{}{}
 
 			w.WriteHeader(http.StatusNotFound)
 		}},
-		"/deep/nested": {Fn: func(w http.ResponseWriter, r *http.Request) {
+		"/deep/nested": {Fn: func(_ http.ResponseWriter, _ *http.Request) {
 			reqStarted <- struct{}{}
 
 			// NOTE: this test assumes that crwaler uses BFS to walk links
