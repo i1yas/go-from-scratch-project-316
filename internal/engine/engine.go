@@ -196,12 +196,24 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 }
 
 func (e *Engine) runPool(ctx context.Context, links []link) ([]result, error) {
+	sem := make(chan struct{}, e.concurrency)
 	out := make(chan result, e.concurrency)
 
 	var results []result
 
 	for _, l := range links {
 		go func() {
+			select {
+			case sem <- struct{}{}:
+				break
+			case <-ctx.Done():
+				return
+			}
+
+			defer func() {
+				<-sem
+			}()
+
 			r, err := e.analyzeLink(ctx, l)
 			if err != nil {
 				return
