@@ -122,6 +122,36 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 	return ctx.Err()
 }
 
+func (e *Engine) processLinksBatch(ctx context.Context, links []link) ([]result, error) {
+	sem := make(chan struct{}, e.concurrency)
+	resultsCh := make(chan result, e.concurrency)
+
+	var results []result
+
+	for _, l := range links {
+		go e.worker(ctx, workerParams{
+			sem:     sem,
+			results: resultsCh,
+			link:    l,
+		})
+	}
+
+	for range len(links) {
+		select {
+		case r, ok := <-resultsCh:
+			if !ok {
+				return results, ctx.Err()
+			}
+
+			results = append(results, r)
+		case <-ctx.Done():
+			return results, ctx.Err()
+		}
+	}
+
+	return results, nil
+}
+
 func (e *Engine) processResults(results []result) []link {
 	var nextLinks []link
 
@@ -205,36 +235,6 @@ func (e *Engine) attachBrokenLinksToPages() {
 			parentPage.brokenLinks[childPageURL] = bl
 		}
 	}
-}
-
-func (e *Engine) processLinksBatch(ctx context.Context, links []link) ([]result, error) {
-	sem := make(chan struct{}, e.concurrency)
-	resultsCh := make(chan result, e.concurrency)
-
-	var results []result
-
-	for _, l := range links {
-		go e.worker(ctx, workerParams{
-			sem:     sem,
-			results: resultsCh,
-			link:    l,
-		})
-	}
-
-	for range len(links) {
-		select {
-		case r, ok := <-resultsCh:
-			if !ok {
-				return results, ctx.Err()
-			}
-
-			results = append(results, r)
-		case <-ctx.Done():
-			return results, ctx.Err()
-		}
-	}
-
-	return results, nil
 }
 
 type workerParams struct {
