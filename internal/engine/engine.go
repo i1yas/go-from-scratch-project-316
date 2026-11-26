@@ -280,6 +280,12 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 		reqErr error
 	)
 
+	defer func() {
+		if resp != nil {
+			resp.Body.Close() // nolint:errcheck
+		}
+	}()
+
 	if p.depth != 0 {
 		resp, reqErr = e.checkURL(ctx, l.url)
 
@@ -378,6 +384,12 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (*assetResult, error)
 		resp   *http.Response
 		reqErr error
 	)
+
+	defer func() {
+		if resp != nil {
+			resp.Body.Close() // nolint:errcheck
+		}
+	}()
 
 	resp, reqErr = e.checkURL(ctx, l.url)
 	if errors.Is(reqErr, context.Canceled) {
