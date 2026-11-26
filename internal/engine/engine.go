@@ -26,6 +26,12 @@ type Engine struct {
 
 	reqstr *requester.Requester
 	clock  func() time.Time
+
+	assets               map[string]*assetResult
+	brokenLinks          map[string]*BrokenLink
+	assetToParentsMapper map[string][]*pageResult
+	pageToParentsMapper  map[string][]*pageResult
+	visitedLinks         map[string]bool
 }
 
 // New constructs new crawler engine
@@ -63,6 +69,12 @@ func New(opts Options) (*Engine, error) {
 		pages:       []pageResult{},
 		reqstr:      reqstr,
 		clock:       opts.Clock,
+
+		assets:               map[string]*assetResult{},
+		brokenLinks:          map[string]*BrokenLink{},
+		assetToParentsMapper: map[string][]*pageResult{},
+		pageToParentsMapper:  map[string][]*pageResult{},
+		visitedLinks:         map[string]bool{},
 	}, nil
 }
 
@@ -88,16 +100,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 		},
 	}
 
-	assets := map[string]*assetResult{}
-	assetToParentsMapper := map[string][]*pageResult{}
-
-	brokenLinks := map[string]*BrokenLink{}
-
-	pageToParentsMapper := map[string][]*pageResult{}
-
-	visited := map[string]bool{
-		e.rootURL.String(): true,
-	}
+	e.visitedLinks[e.rootURL.String()] = true
 
 	for len(links) > 0 {
 		if depth > e.depth {
@@ -116,7 +119,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 			case *pageResult:
 				page := v
 
-				visited[page.key()] = true
+				e.visitedLinks[page.key()] = true
 
 				if page.hasError() && page.depth > 0 {
 					bl := &BrokenLink{
@@ -124,7 +127,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 						StatusCode: page.statusCode,
 						Error:      page.err,
 					}
-					brokenLinks[page.key()] = bl
+					e.brokenLinks[page.key()] = bl
 
 					break
 				}
@@ -136,23 +139,23 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 						linkURL := l.url.String()
 
 						if l.typ != htmlparser.LinkTypeAnchor {
-							assetToParentsMapper[linkURL] = append(assetToParentsMapper[linkURL], page)
+							e.assetToParentsMapper[linkURL] = append(e.assetToParentsMapper[linkURL], page)
 						} else {
-							pageToParentsMapper[linkURL] = append(pageToParentsMapper[linkURL], page)
+							e.pageToParentsMapper[linkURL] = append(e.pageToParentsMapper[linkURL], page)
 						}
 
-						if visited[linkURL] {
+						if e.visitedLinks[linkURL] {
 							continue
 						}
 
-						visited[linkURL] = true
+						e.visitedLinks[linkURL] = true
 
 						next = append(next, l)
 					}
 				}
 			case *assetResult:
-				assets[v.key()] = v
-				visited[v.key()] = true
+				e.assets[v.key()] = v
+				e.visitedLinks[v.key()] = true
 
 			default:
 				break
@@ -165,8 +168,8 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 
 	// NOTE: adding assets to pages after all links are analyzed
 	// this ensures that asset result was already processed
-	for assetURL, pagesWithAsset := range assetToParentsMapper {
-		asset, ok := assets[assetURL]
+	for assetURL, pagesWithAsset := range e.assetToParentsMapper {
+		asset, ok := e.assets[assetURL]
 		if !ok {
 			continue
 		}
@@ -176,8 +179,8 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 		}
 	}
 
-	for childPageURL, parentPages := range pageToParentsMapper {
-		bl, isBroken := brokenLinks[childPageURL]
+	for childPageURL, parentPages := range e.pageToParentsMapper {
+		bl, isBroken := e.brokenLinks[childPageURL]
 		if !isBroken {
 			continue
 		}
