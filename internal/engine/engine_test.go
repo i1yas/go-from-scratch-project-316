@@ -1479,7 +1479,7 @@ func TestEngine_InvalidOptions(t *testing.T) {
 			err: ErrInvalidRootURL,
 		},
 		{
-			name: "invalid root url",
+			name: "http client not provided",
 			opts: Options{
 				URL: "http://test.com",
 			},
