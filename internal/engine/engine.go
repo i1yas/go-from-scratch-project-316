@@ -162,7 +162,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 		}
 
 		links = next
-		depth += 1
+		depth++
 	}
 
 	// NOTE: adding assets to pages after all links are analyzed
