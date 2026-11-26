@@ -312,26 +312,30 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 	p.status = statusText(resp.Status)
 	p.statusCode = resp.StatusCode
 
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
-	if err != nil {
-		return nil, err
-	}
+	return e.analyzePageContent(p, resp)
+}
 
+func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) (result, error) {
 	docType, isDocument := documentTypeFromContentType(resp.Header.Get("Content-Type"))
 
 	if !isDocument {
-		if p.depth == 0 {
-			return p, nil
+		if page.depth == 0 {
+			return page, nil
 		}
 
 		return &omitedResult{}, nil
 	}
 
-	p.seo = analyzeSEO(doc, docType)
+	doc, err := goquery.NewDocumentFromReader(resp.Body)
+	if err != nil {
+		return nil, err
+	}
 
-	links := htmlparser.ExtractLinks(doc, p.url)
+	page.seo = analyzeSEO(doc, docType)
 
-	p.links = make([]link, 0, len(links))
+	links := htmlparser.ExtractLinks(doc, page.url)
+
+	page.links = make([]link, 0, len(links))
 
 	for _, l := range links {
 		if err := weburl.ValidateURL(l.URL); err != nil {
@@ -340,15 +344,15 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 
 		weburl.NormalizeURL(l.URL)
 
-		p.links = append(p.links, link{
+		page.links = append(page.links, link{
 			url:    l.URL,
 			typ:    l.Type,
-			depth:  p.depth + 1,
-			parent: p,
+			depth:  page.depth + 1,
+			parent: page,
 		})
 	}
 
-	return p, nil
+	return page, nil
 }
 
 func (e *Engine) handlePageError(page *pageResult, resp *http.Response, reqErr error) bool {
