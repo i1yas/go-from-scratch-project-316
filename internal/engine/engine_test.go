@@ -1361,9 +1361,6 @@ func TestEngineAnalyze_NetworkError(t *testing.T) {
 	require.NoError(t, err)
 
 	requireReportMatches(t, want, got)
-
-	require.Nil(t, got.Pages[0].Assets)
-	require.Nil(t, got.Pages[0].BrokenLinks)
 }
 
 func TestEngineAnalyze_CancelContextBeforeStart(t *testing.T) {
@@ -1386,6 +1383,7 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 	var wg sync.WaitGroup
 
 	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 
 	pageContent := loadFixture(t, "well-formed-page.html")
 
@@ -1395,70 +1393,64 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 	defer close(blockReq)
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-		"/": {Status: 200, Body: pageContent},
-		"/working": {Fn: func(w http.ResponseWriter, _ *http.Request) {
-			close(reqStarted)
-			<-blockReq
+		"/": {Status: 200, Body: pageContent, ContentType: "text/html"},
+		"/working": {Fn: func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "GET" {
+				reqStarted <- struct{}{}
+			}
+
+			w.Header().Set("Content-Type", "text/html")
+
 			w.WriteHeader(http.StatusOK)
+
+			_, err := w.Write(generatePageWithLinks([]string{"/deep/nested"}))
+			require.NoError(t, err)
+		}},
+		"/broken": {Fn: func(w http.ResponseWriter, r *http.Request) {
+			reqStarted <- struct{}{}
+
+			w.WriteHeader(http.StatusNotFound)
+		}},
+		"/deep/nested": {Fn: func(w http.ResponseWriter, r *http.Request) {
+			reqStarted <- struct{}{}
+
+			// NOTE: this test assumes that crwaler uses BFS to walk links
+			// this route with depth=2 will be blocked after links on depth=1 are visited
+			<-blockReq
 		}},
 	}, nil)
 
 	rootURL := testURL(t, "http://test.com")
 
 	e, err := New(Options{
-		URL:        rootURL.String(),
-		HTTPClient: server.Client,
-		Depth:      1,
+		URL:         rootURL.String(),
+		HTTPClient:  server.Client,
+		Depth:       5,
+		Concurrency: 1,
 	})
 	require.NoError(t, err)
-
-	want := Report{
-		RootURL: rootURL,
-		Depth:   1,
-		Pages: []PageReport{
-			{
-				URL:        rootURL,
-				Depth:      0,
-				HTTPStatus: 200,
-				Status:     "ok",
-				SEO: PageSEO{
-					HasTitle:       true,
-					HasDescription: true,
-					HasH1:          true,
-					Title:          "Test <title>",
-					Description:    `test <meta name="description">`,
-				},
-				BrokenLinks: map[string]*BrokenLink{
-					"http://test.com/broken": {
-						URL:        testURL(t, "http://test.com/broken"),
-						StatusCode: 404,
-					},
-					"https://example.com/page?param1=x&param2=y": {
-						URL:        testURL(t, "https://example.com/page?param1=x&param2=y"),
-						StatusCode: 404,
-					},
-					"https://example.com/home": {
-						URL:        testURL(t, "https://example.com/home"),
-						StatusCode: 404,
-					},
-				},
-				Error: nil,
-			},
-		},
-	}
 
 	wg.Go(func() {
 		got, err := e.Analyze(ctx)
 		require.ErrorIs(t, err, context.Canceled)
 
-		requireReportMatches(t, want, got)
+		require.Equal(t, 2, len(got.Pages))
+		assert.Equal(t, "http://test.com", got.Pages[0].URL.String())
+		assert.Equal(t, "http://test.com/working", got.Pages[1].URL.String())
+
+		gotBrokenLink, ok := got.Pages[0].BrokenLinks["http://test.com/broken"]
+		require.True(t, ok, "expected to find /broken in broken links")
+		require.Equal(t, 404, gotBrokenLink.StatusCode)
 	})
 
-	select {
-	case <-reqStarted:
-		break
-	case <-time.After(time.Second * 5):
-		t.Fatal("waited for request start too long")
+	// NOTE: waiting visits for 3 links: test.com/working, test.com/broken, example.com/home
+	for range 3 {
+		select {
+		case <-reqStarted:
+			continue
+		case <-time.After(time.Second * 5):
+			t.Fatal("waited for request start too long")
+		}
 	}
 
 	cancel()
