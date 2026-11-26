@@ -116,29 +116,8 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 		depth++
 	}
 
-	// NOTE: adding assets to pages after all links are analyzed
-	// this ensures that asset result was already processed
-	for assetURL, pagesWithAsset := range e.assetToParentsMapper {
-		asset, ok := e.assets[assetURL]
-		if !ok {
-			continue
-		}
-
-		for _, p := range pagesWithAsset {
-			p.assets[assetURL] = asset
-		}
-	}
-
-	for childPageURL, parentPages := range e.pageToParentsMapper {
-		bl, isBroken := e.brokenLinks[childPageURL]
-		if !isBroken {
-			continue
-		}
-
-		for _, parentPage := range parentPages {
-			parentPage.brokenLinks[childPageURL] = bl
-		}
-	}
+	e.attachAssetsToPages()
+	e.attachBrokenLinksToPages()
 
 	return ctx.Err()
 }
@@ -200,6 +179,32 @@ func (e *Engine) processPageResult(page *pageResult) []link {
 	}
 
 	return nextLinks
+}
+
+func (e *Engine) attachAssetsToPages() {
+	for assetURL, pagesWithAsset := range e.assetToParentsMapper {
+		asset, ok := e.assets[assetURL]
+		if !ok {
+			continue
+		}
+
+		for _, p := range pagesWithAsset {
+			p.assets[assetURL] = asset
+		}
+	}
+}
+
+func (e *Engine) attachBrokenLinksToPages() {
+	for childPageURL, parentPages := range e.pageToParentsMapper {
+		bl, isBroken := e.brokenLinks[childPageURL]
+		if !isBroken {
+			continue
+		}
+
+		for _, parentPage := range parentPages {
+			parentPage.brokenLinks[childPageURL] = bl
+		}
+	}
 }
 
 func (e *Engine) processLinksBatch(ctx context.Context, links []link) ([]result, error) {
