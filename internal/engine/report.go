@@ -66,7 +66,6 @@ type Asset struct {
 	StatusCode int
 	SizeBytes  int64
 	Error      error
-	parent     *PageReport
 }
 
 func linkTypeToAssetType(linkType htmlparser.LinkType) AssetType {
