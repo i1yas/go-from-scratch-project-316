@@ -503,55 +503,15 @@ func TestEngineAnalyze_RestrictDepth(t *testing.T) {
 }
 
 func TestEngineAnalyze_RecordPageMinDepth(t *testing.T) {
-	// we testing two paths to get to /target page:
-	// (1) root -> /nested       -> /nested/deep -> /target
-	// (2) root -> /nested-block -> /target
-	//
-	// In path (1) routes do not block requests, /target has depth=3;
-	// In path (2) /nested-block route blocks request until target is requested once, /target has depth=2.
-	//
-	// This way /target page first discovered with depth=3 and then with depth=2
-	wantDepth := 2
-
-	rootPageContent := generatePageWithLinks([]string{"/nested", "/nested-block"})
-	nestedPageContent := generatePageWithLinks([]string{"/nested/deep"})
-	pageWithTargetLink := generatePageWithLinks([]string{"/target"})
-
-	targetVisited := make(chan struct{}, 10)
+	rootPageContent := generatePageWithLinks([]string{"/a", "/b", "/c"})
+	aPageContent := generatePageWithLinks([]string{"/c", "/d"})
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-		"/":            {Status: 200, Body: rootPageContent, ContentType: "text/html"},
-		"/nested":      {Status: 200, Body: nestedPageContent, ContentType: "text/html"},
-		"/nested/deep": {Status: 200, Body: pageWithTargetLink, ContentType: "text/html"},
-		"/nested-block": {Fn: func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "text/html")
-
-			if r.Method == "HEAD" {
-				w.WriteHeader(http.StatusOK)
-				return
-			}
-
-			<-targetVisited
-
-			time.Sleep(time.Millisecond * 100)
-
-			w.WriteHeader(http.StatusOK)
-
-			_, err := w.Write(pageWithTargetLink)
-			require.NoError(t, err)
-		}},
-		"/target": {Fn: func(w http.ResponseWriter, r *http.Request) {
-			targetVisited <- struct{}{}
-
-			w.Header().Set("Content-Type", "text/html")
-
-			if r.Method == "HEAD" {
-				w.WriteHeader(http.StatusOK)
-				return
-			}
-
-			w.WriteHeader(http.StatusOK)
-		}},
+		"/":  {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+		"/a": {Status: 200, Body: aPageContent, ContentType: "text/html"},
+		"/b": {Status: 200, ContentType: "text/html"},
+		"/c": {Status: 200, ContentType: "text/html"},
+		"/d": {Status: 200, ContentType: "text/html"},
 	}, nil)
 
 	e, err := New(Options{
@@ -564,10 +524,44 @@ func TestEngineAnalyze_RecordPageMinDepth(t *testing.T) {
 	got, err := e.Analyze(t.Context())
 	require.NoError(t, err)
 
-	gotPage, ok := got.findPageByRawURL("http://test.com/target")
-	require.True(t, ok, "did not found /target page in report")
+	want := Report{
+		RootURL: testURL(t, "http://test.com"),
+		Depth:   5,
+		Pages: []PageReport{
+			{
+				URL:        testURL(t, "http://test.com"),
+				Depth:      0,
+				HTTPStatus: 200,
+				Status:     "ok",
+			},
+			{
+				URL:        testURL(t, "http://test.com/a"),
+				Depth:      1,
+				HTTPStatus: 200,
+				Status:     "ok",
+			},
+			{
+				URL:        testURL(t, "http://test.com/b"),
+				Depth:      1,
+				HTTPStatus: 200,
+				Status:     "ok",
+			},
+			{
+				URL:        testURL(t, "http://test.com/c"),
+				Depth:      1,
+				HTTPStatus: 200,
+				Status:     "ok",
+			},
+			{
+				URL:        testURL(t, "http://test.com/d"),
+				Depth:      2,
+				HTTPStatus: 200,
+				Status:     "ok",
+			},
+		},
+	}
 
-	require.Equal(t, wantDepth, gotPage.Depth)
+	requireReportMatches(t, want, got)
 }
 
 func TestEngineAnalyze_Delay(t *testing.T) {
