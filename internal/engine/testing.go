@@ -26,7 +26,7 @@ func requireReportMatches(t *testing.T, want, got Report) {
 func requirePagesMatch(t *testing.T, want, got []PageReport) {
 	t.Helper()
 
-	require.Equal(t, len(want), len(got), "amount of pages")
+	requirePagesAmountIsEqual(t, want, got)
 
 	slices.SortFunc(got, comparePageReports)
 	slices.SortFunc(want, comparePageReports)
@@ -46,6 +46,29 @@ func requirePagesMatch(t *testing.T, want, got []PageReport) {
 		requireBrokenLinksMatch(t, wantPage.BrokenLinks, gotPage.BrokenLinks)
 
 		require.NotZero(t, gotPage.DiscoveredAt, "discovered time is set")
+	}
+}
+
+func requirePagesAmountIsEqual(t *testing.T, want, got []PageReport) {
+	t.Helper()
+
+	if len(want) != len(got) {
+		var message strings.Builder
+
+		fmt.Fprintf(&message, "expected %d pages, got %d\n", len(want), len(got))
+		fmt.Fprintf(&message, "expected pages:\n")
+
+		for _, p := range want {
+			fmt.Fprintf(&message, "- %s\n", p.URL.String())
+		}
+
+		fmt.Fprintf(&message, "got pages:\n")
+
+		for _, p := range got {
+			fmt.Fprintf(&message, "- %s\n", p.URL.String())
+		}
+
+		t.Fatal(message.String())
 	}
 }
 
