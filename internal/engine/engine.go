@@ -291,7 +291,7 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 			return nil, reqErr
 		}
 
-		if e.handlePageError(p, resp, reqErr) {
+		if e.analyzePageError(p, resp, reqErr) {
 			return p, nil
 		}
 
@@ -305,7 +305,7 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 		return nil, reqErr
 	}
 
-	if e.handlePageError(p, resp, reqErr) {
+	if e.analyzePageError(p, resp, reqErr) {
 		return p, nil
 	}
 
@@ -355,7 +355,7 @@ func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) (resu
 	return page, nil
 }
 
-func (e *Engine) handlePageError(page *pageResult, resp *http.Response, reqErr error) bool {
+func (e *Engine) analyzePageError(page *pageResult, resp *http.Response, reqErr error) bool {
 	if reqErr != nil {
 		page.err = reqErr
 		page.status = "error"
@@ -396,7 +396,7 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (*assetResult, error)
 		return nil, reqErr
 	}
 
-	if e.handleAssetError(asset, resp, reqErr) {
+	if e.analyzeAssetError(asset, resp, reqErr) {
 		return asset, nil
 	}
 
@@ -405,7 +405,7 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (*assetResult, error)
 		return nil, reqErr
 	}
 
-	if e.handleAssetError(asset, resp, reqErr) {
+	if e.analyzeAssetError(asset, resp, reqErr) {
 		return asset, nil
 	}
 
@@ -420,7 +420,7 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (*assetResult, error)
 	return asset, nil
 }
 
-func (e *Engine) handleAssetError(asset *assetResult, resp *http.Response, reqErr error) bool {
+func (e *Engine) analyzeAssetError(asset *assetResult, resp *http.Response, reqErr error) bool {
 	if reqErr != nil {
 		asset.err = reqErr
 		return true
