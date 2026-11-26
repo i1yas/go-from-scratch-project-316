@@ -1135,6 +1135,75 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 	assert.Equal(t, 0, server.CallsCountToRoute("GET", "/image-3.png"))
 }
 
+func TestEngineAnalyze_BrokenLinks(t *testing.T) {
+	rootPageContent := generatePageWithLinks([]string{"/nested", "/broken-1", "/broken-2"})
+	nestedPageContent := generatePageWithLinks([]string{"/broken-2"})
+
+	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+		"/":         {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+		"/nested":   {Status: 200, Body: nestedPageContent, ContentType: "text/html"},
+		"/broken-1": {Fn: tu.HijackAndCloseHandler(t)},
+		"/broken-2": {Fn: func(w http.ResponseWriter, r *http.Request) {
+			time.Sleep(time.Millisecond * 20)
+
+			w.WriteHeader(500)
+		}},
+	}, nil)
+
+	e, err := New(Options{
+		URL:        "http://test.com",
+		Depth:      5,
+		HTTPClient: server.Client,
+	})
+	require.NoError(t, err)
+
+	got, err := e.Analyze(t.Context())
+	require.NoError(t, err)
+
+	want := Report{
+		RootURL: testURL(t, "http://test.com"),
+		Depth:   5,
+		Pages: []PageReport{
+			{
+				URL:        testURL(t, "http://test.com"),
+				Depth:      0,
+				Status:     "ok",
+				HTTPStatus: 200,
+				BrokenLinks: map[string]*BrokenLink{
+					"http://test.com/broken-1": {
+						URL:   testURL(t, "http://test.com/broken-1"),
+						Error: io.EOF,
+					},
+					"http://test.com/broken-2": {
+						URL:        testURL(t, "http://test.com/broken-2"),
+						StatusCode: 500,
+					},
+				},
+			},
+			{
+				URL:        testURL(t, "http://test.com/nested"),
+				Depth:      1,
+				Status:     "ok",
+				HTTPStatus: 200,
+				BrokenLinks: map[string]*BrokenLink{
+					"http://test.com/broken-2": {
+						URL:        testURL(t, "http://test.com/broken-2"),
+						StatusCode: 500,
+					},
+				},
+			},
+		},
+	}
+
+	requireReportMatches(t, want, got)
+
+	require.Equal(t, 1, server.CallsCountToRoute("HEAD", "/broken-1"))
+	require.Equal(t, 0, server.CallsCountToRoute("GET", "/broken-1"))
+
+	require.Equal(t, 1, server.CallsCountToRoute("HEAD", "/broken-2"))
+	require.Equal(t, 0, server.CallsCountToRoute("GET", "/broken-2"))
+}
+
 func TestEngineAnalyze_PageWithoutLinks(t *testing.T) {
 	pageContent := loadFixture(t, "page-without-links.html")
 
