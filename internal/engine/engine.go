@@ -91,7 +91,6 @@ func (e *Engine) Analyze(ctx context.Context) (Report, error) {
 }
 
 func (e *Engine) analyzeLinks(ctx context.Context) error {
-	depth := 0
 	links := []link{
 		{
 			url:   e.rootURL,
@@ -102,6 +101,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 
 	e.visitedLinks[e.rootURL.String()] = true
 
+	depth := 0
 	for len(links) > 0 {
 		if depth > e.depth {
 			break
