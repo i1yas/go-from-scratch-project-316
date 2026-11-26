@@ -462,18 +462,15 @@ func TestEngineAnalyze_PagesFetchedOnce(t *testing.T) {
 		},
 	}
 
-	_, err = e.Analyze(t.Context())
-	require.NoError(t, err)
-
 	requireReportMatches(t, want, got)
 
-	require.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
-	require.Equal(t, 1, server.CallsCountToRoute("GET", "/"))
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/"))
 
-	require.Equal(t, 1, server.CallsCountToRoute("HEAD", "/working"))
-	require.Equal(t, 1, server.CallsCountToRoute("GET", "/working"))
+	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/working"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/working"))
 
-	require.Equal(t, 1, server.CallsCountToURI("/broken"))
+	assert.Equal(t, 1, server.CallsCountToURI("/broken"))
 }
 
 func TestEngineAnalyze_RestrictDepth(t *testing.T) {
