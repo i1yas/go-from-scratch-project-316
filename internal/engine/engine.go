@@ -108,7 +108,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 
 		var next []link
 
-		results, err := e.runPool(ctx, links)
+		results, err := e.processLinksBatch(ctx, links)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			return err
 		}
@@ -192,7 +192,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (e *Engine) runPool(ctx context.Context, links []link) ([]result, error) {
+func (e *Engine) processLinksBatch(ctx context.Context, links []link) ([]result, error) {
 	sem := make(chan struct{}, e.concurrency)
 	resultsCh := make(chan result, e.concurrency)
 
