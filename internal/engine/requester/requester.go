@@ -5,30 +5,42 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"sync"
+	"time"
 )
 
 // Requester performs requests with retries and delays, can switch method on error
 // Uses given [http.Client]
 type Requester struct {
 	retries   int
+	delay     time.Duration
 	userAgent string
 	client    *http.Client
+	clock     func() time.Time
+
+	lastRequestTime *time.Time
+	mu              *sync.Mutex
 }
 
 // Options contains options for [Requester]
 type Options struct {
-	// TODO: add delay, user-agent
 	Retries   int
+	Delay     time.Duration
 	UserAgent string
 	Client    *http.Client
+	Clock     func() time.Time
 }
 
 // NewRequester creates configured [Requester]
 func NewRequester(opts Options) *Requester {
 	return &Requester{
 		retries:   opts.Retries,
+		delay:     opts.Delay,
 		userAgent: opts.UserAgent,
 		client:    opts.Client,
+		clock:     opts.Clock,
+
+		mu: &sync.Mutex{},
 	}
 }
 
@@ -55,10 +67,14 @@ func (r *Requester) PrepareRequest(
 }
 
 // Do sends given [Request]
-func (r *Requester) Do(request Request) (*http.Response, error) {
+func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, error) {
 	retiresLeft := r.retries
 
 	for {
+		r.waitRequestDelay(ctx)
+
+		r.recordRequestTime()
+
 		resp, err := r.client.Do(request.httpReq)
 		if errors.Is(err, context.Canceled) {
 			return nil, err
@@ -76,6 +92,39 @@ func (r *Requester) Do(request Request) (*http.Response, error) {
 
 		return resp, err
 	}
+}
+
+func (r *Requester) waitRequestDelay(ctx context.Context) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	lastRequestTime := r.lastRequestTime
+
+	if lastRequestTime == nil {
+		return
+	}
+
+	sinceLastReq := r.clock().Sub(*lastRequestTime)
+	delay := r.delay - sinceLastReq
+
+	if delay <= 0 {
+		return
+	}
+
+	select {
+	case <-time.After(delay):
+		return
+	case <-ctx.Done():
+		return
+	}
+}
+
+func (r *Requester) recordRequestTime() {
+	t := r.clock()
+
+	r.mu.Lock()
+	r.lastRequestTime = &t
+	r.mu.Unlock()
 }
 
 // Request contains prepared request

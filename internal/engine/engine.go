@@ -54,8 +54,10 @@ func New(opts Options) (*Engine, error) {
 
 	reqstr := requester.NewRequester(requester.Options{
 		Retries:   opts.Retries,
+		Delay:     opts.Delay,
 		UserAgent: opts.UserAgent,
 		Client:    client,
+		Clock:     opts.Clock,
 	})
 
 	return &Engine{
@@ -439,7 +441,7 @@ func (e *Engine) checkURL(ctx context.Context, u *url.URL) (*http.Response, erro
 		return nil, err
 	}
 
-	return e.reqstr.Do(req)
+	return e.reqstr.Do(ctx, req)
 }
 
 func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResp *http.Response) (*http.Response, error) {
@@ -454,7 +456,7 @@ func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResp *http.Respon
 		return nil, err
 	}
 
-	return e.reqstr.Do(req)
+	return e.reqstr.Do(ctx, req)
 }
 
 func (e *Engine) isInternalURL(u *url.URL) bool {
