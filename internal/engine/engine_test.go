@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1246,6 +1247,86 @@ func TestEngineAnalyze_PageWithoutLinks(t *testing.T) {
 	require.NoError(t, err)
 
 	requireReportMatches(t, want, got)
+}
+
+func TestEngineAnalyze_Concurrency(t *testing.T) {
+	cases := []struct {
+		name        string
+		concurrency int
+	}{
+		{
+			name:        "1 worker",
+			concurrency: 1,
+		},
+		{
+			name:        "2 workers",
+			concurrency: 2,
+		},
+		{
+			name:        "3 workers",
+			concurrency: 3,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rootPageContent := generatePageWithLinks([]string{"/a", "/b", "/c", "/d"})
+
+			pendingRequests := int32(0)
+			blockReq := make(chan struct{})
+			rootReqVisited := make(chan struct{})
+
+			defer close(blockReq)
+
+			blockingHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				atomic.AddInt32(&pendingRequests, 1)
+				defer atomic.AddInt32(&pendingRequests, -1)
+
+				<-blockReq
+			})
+
+			server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+				"/": {Fn: func(w http.ResponseWriter, r *http.Request) {
+					atomic.AddInt32(&pendingRequests, 1)
+					defer atomic.AddInt32(&pendingRequests, -1)
+
+					close(rootReqVisited)
+
+					w.Header().Set("Content-Type", "text/html")
+
+					_, err := w.Write(rootPageContent)
+					require.NoError(t, err)
+				}},
+				"/a": {Fn: blockingHandler},
+				"/b": {Fn: blockingHandler},
+				"/c": {Fn: blockingHandler},
+				"/d": {Fn: blockingHandler},
+			}, nil)
+
+			e, err := New(Options{
+				URL:         "http://test.com",
+				Depth:       10,
+				Concurrency: tc.concurrency,
+				HTTPClient:  server.Client,
+			})
+			require.NoError(t, err)
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			go func() {
+				_, err := e.Analyze(ctx)
+				require.ErrorIs(t, err, context.Canceled)
+			}()
+
+			<-rootReqVisited
+
+			time.Sleep(time.Millisecond * 100)
+
+			currentPendingRequests := atomic.LoadInt32(&pendingRequests)
+			require.LessOrEqual(t, currentPendingRequests, int32(tc.concurrency))
+		})
+	}
 }
 
 func TestEngineAnalyze_NetworkError(t *testing.T) {
