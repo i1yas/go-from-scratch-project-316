@@ -47,14 +47,12 @@ func New(opts Options) (*Engine, error) {
 		return nil, fmt.Errorf("%w '%s': %w", ErrInvalidRootURL, opts.URL, err)
 	}
 
-	client := opts.HTTPClient
-	client.Timeout = opts.Timeout
-
 	reqstr := requester.NewRequester(requester.Options{
 		Retries:   opts.Retries,
 		Delay:     opts.Delay,
 		UserAgent: opts.UserAgent,
-		Client:    client,
+		Timeout:   opts.Timeout,
+		Client:    opts.HTTPClient,
 		Clock:     opts.Clock,
 	})
 
@@ -313,8 +311,6 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 
 	p.status = statusText(resp.Status)
 	p.statusCode = resp.StatusCode
-
-	// TODO: check if url is internal/external
 
 	doc, err := goquery.NewDocumentFromReader(resp.Body)
 	if err != nil {

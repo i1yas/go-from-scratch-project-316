@@ -27,17 +27,21 @@ type Options struct {
 	Retries   int
 	Delay     time.Duration
 	UserAgent string
+	Timeout   time.Duration
 	Client    *http.Client
 	Clock     func() time.Time
 }
 
 // NewRequester creates configured [Requester]
 func NewRequester(opts Options) *Requester {
+	client := opts.Client
+	client.Timeout = opts.Timeout
+
 	return &Requester{
 		retries:   opts.Retries,
 		delay:     opts.Delay,
 		userAgent: opts.UserAgent,
-		client:    opts.Client,
+		client:    client,
 		clock:     opts.Clock,
 
 		mu: &sync.Mutex{},
