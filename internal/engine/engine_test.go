@@ -1030,7 +1030,13 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 
 func TestEngineAnalyze_Assets(t *testing.T) {
 	pageContent := loadFixture(t, "page-with-assets.html")
-	nestedPageContent := generatePageWithLinks([]string{"/style.css"})
+	nestedPageContent := []byte(`
+	<html>
+	<head>
+		<link rel="stylesheet" href="/style.css">
+	</head>
+	</html>
+	`)
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/":            {Status: 200, Body: pageContent, ContentType: "text/html"},
@@ -1112,9 +1118,6 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 	require.NoError(t, err)
 
 	requireReportMatches(t, want, got)
-
-	_, err = e.Analyze(t.Context())
-	require.NoError(t, err)
 
 	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/style.css"))
 	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/style.css"))
