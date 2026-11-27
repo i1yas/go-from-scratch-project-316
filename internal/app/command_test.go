@@ -75,6 +75,47 @@ func TestCommand(t *testing.T) {
 	}
 }
 
+func TestCommand_ContextCanceledBeforeRun(t *testing.T) {
+	cmd := BuildCommand()
+
+	var (
+		stdout bytes.Buffer
+		stderr bytes.Buffer
+	)
+
+	cmd.Writer = &stdout
+	cmd.ErrWriter = &stderr
+
+	rootURL := "http://localhost:1234"
+
+	args := []string{
+		"crawler",
+		"--depth", "5",
+		rootURL,
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	err := cmd.Run(ctx, args)
+	require.NoError(t, err)
+
+	require.Empty(t, stderr.String())
+
+	var got reportDTO
+
+	err = json.Unmarshal(stdout.Bytes(), &got)
+	require.NoError(t, err)
+
+	want := reportDTO{
+		RootURL: rootURL,
+		Depth:   5,
+		Pages:   []pageDTO{},
+	}
+
+	require.Equal(t, want, got)
+}
+
 func TestCommand_Error(t *testing.T) {
 	freeURL := "http://localhost:1234"
 
