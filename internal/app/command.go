@@ -20,6 +20,7 @@ var (
 	ErrInvalidTimeout = crawler.ErrInvalidTimeout
 	ErrInvalidRPS     = errors.New("invalid RPS value")
 	ErrInvalidWorkers = errors.New("invalid workers")
+	ErrFailedToWrite  = errors.New("failed to write")
 )
 
 // BuildCommand build crawler command
@@ -90,7 +91,7 @@ func BuildCommand() *cli.Command {
 
 			_, err = fmt.Fprintln(cmd.Root().Writer, string(output))
 			if err != nil {
-				err = fmt.Errorf("failed to write output: %s", err.Error())
+				err = fmt.Errorf("%w: %s", ErrFailedToWrite, err.Error())
 				return exitWithError(cmd, err, false)
 			}
 
@@ -158,7 +159,7 @@ func parseOptions(cmd *cli.Command) (crawler.Options, error) {
 func exitWithError(cmd *cli.Command, err error, showHelp bool) error {
 	_, writeErr := fmt.Fprintf(cmd.ErrWriter, "%s\n\n", err.Error())
 	if writeErr != nil {
-		return writeErr
+		return fmt.Errorf("%w: %w", ErrFailedToWrite, err)
 	}
 
 	if showHelp {

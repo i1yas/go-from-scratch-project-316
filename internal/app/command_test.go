@@ -120,10 +120,11 @@ func TestCommand_Error(t *testing.T) {
 			},
 		},
 		{
-			name:          "failed to write",
-			args:          []string{freeURL},
-			writer:        &brokenWriter{},
-			errorContains: []string{"failed to write"},
+			name:              "failed to write",
+			args:              []string{freeURL},
+			writer:            &brokenWriter{},
+			errorContains:     []string{ErrFailedToWrite.Error()},
+			errOutputContains: []string{ErrFailedToWrite.Error()},
 		},
 	}
 
