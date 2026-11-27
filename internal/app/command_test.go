@@ -8,6 +8,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,43 +22,58 @@ import (
 
 func TestCommand(t *testing.T) {
 	addr := setupTestServer(t)
-	rootURL := "http://" + addr
+	baseURL := "http://" + addr
 
-	cmd := BuildCommand()
-
-	var (
-		stdout bytes.Buffer
-		stderr bytes.Buffer
-	)
-
-	cmd.Writer = &stdout
-	cmd.ErrWriter = &stderr
-
-	err := cmd.Run(t.Context(), []string{
-		"crawler",
-		rootURL,
-	})
-	require.NoError(t, err)
-
-	var gotReport reportDTO
-
-	err = json.Unmarshal(stdout.Bytes(), &gotReport)
-	require.NoError(t, err)
-
-	wantReport := reportDTO{
-		RootURL: rootURL,
-		Depth:   10,
-		Pages: []pageDTO{
-			{
-				URL:        rootURL,
-				Depth:      0,
-				Status:     "ok",
-				HTTPStatus: 200,
-			},
+	cases := []struct {
+		name    string
+		args    []string
+		rootURL string
+		depth   int
+		want    reportDTO
+	}{
+		{
+			name: "start from main page with depth 5",
+			args: []string{"--depth", "5", baseURL},
+			want: loadReportFixture(t, baseURL, "report-main-page-depth-5.json"),
+		},
+		{
+			name: "start from main page with depth 0",
+			args: []string{"--depth", "0", baseURL},
+			want: loadReportFixture(t, baseURL, "report-main-page-depth-0.json"),
+		},
+		{
+			name: "start from broken page",
+			args: []string{"--depth", "5", baseURL + "/about"},
+			want: loadReportFixture(t, baseURL, "report-about-page.json"),
 		},
 	}
 
-	require.Equal(t, wantReport, gotReport)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := BuildCommand()
+
+			var (
+				stdout bytes.Buffer
+				stderr bytes.Buffer
+			)
+
+			cmd.Writer = &stdout
+			cmd.ErrWriter = &stderr
+
+			args := append([]string{"crawler"}, tc.args...)
+
+			err := cmd.Run(t.Context(), args)
+			require.NoError(t, err)
+
+			var gotReport reportDTO
+
+			err = json.Unmarshal(stdout.Bytes(), &gotReport)
+			require.NoError(t, err)
+
+			require.Equal(t, tc.want, gotReport)
+		})
+	}
+
 }
 
 func TestCommand_Error(t *testing.T) {
@@ -290,42 +308,80 @@ type reportDTO struct {
 }
 
 type pageDTO struct {
+	URL         string          `json:"url"`
+	Depth       int             `json:"depth"`
+	Status      string          `json:"status"`
+	Assets      []assetDTO      `json:"assets,omitempty"`
+	BrokenLinks []brokenLinkDTO `json:"broken_links,omitempty"`
+	HTTPStatus  int             `json:"http_status"`
+	Error       string          `json:"error"`
+}
+
+type assetDTO struct {
 	URL        string `json:"url"`
-	Depth      int    `json:"depth"`
-	Status     string `json:"status"`
-	HTTPStatus int    `json:"http_status"`
+	Type       string `json:"type"`
+	SizeBytes  int    `json:"size_bytes"`
+	StatusCode int    `json:"status_code"`
+	Error      string `json:"error"`
+}
+
+type brokenLinkDTO struct {
+	URL        string `json:"url"`
+	StatusCode int    `json:"status_code"`
 	Error      string `json:"error"`
 }
 
 func setupTestServer(t *testing.T) string {
 	addr := pickFreeAddr(t)
 
-	pageBody := []byte(`
-	<html>
-		<head>
-			<title>Page from test server</title>
-		</head>
-		<body>
-			<img src="/logo.png">
-			<h1>Main page</h1>
+	mainPageBody := loadFixture(t, "main-page.html")
 
-			<a href="/about">About page</a>
-			
-			<script src="/main.js"></script>
-		</body>
-	</html>
-	`)
+	routes := []struct {
+		uri         string
+		status      int
+		body        []byte
+		contentType string
+	}{
+		{
+			uri:         "/",
+			status:      200,
+			body:        mainPageBody,
+			contentType: "text/html",
+		},
+		{
+			uri:    "/about",
+			status: 500,
+		},
+		{
+			uri:         "/logo.png",
+			status:      200,
+			body:        make([]byte, 121),
+			contentType: "image/png",
+		},
+		{
+			uri:    "/main.js",
+			status: 404,
+		},
+	}
 
 	server := &http.Server{
 		Addr: addr,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.RequestURI == "/" {
-				w.Header().Set("Content-Type", "text/html")
-				w.WriteHeader(200)
+			for _, route := range routes {
+				if r.RequestURI == route.uri {
+					w.Header().Set("Content-Type", route.contentType)
+					w.WriteHeader(route.status)
 
-				_, err := w.Write(pageBody)
-				require.NoError(t, err)
+					if route.body != nil {
+						_, err := w.Write(route.body)
+						require.NoError(t, err)
+					}
+
+					return
+				}
 			}
+
+			w.WriteHeader(404)
 		}),
 	}
 
@@ -358,4 +414,29 @@ type brokenWriter struct{}
 
 func (w *brokenWriter) Write([]byte) (int, error) {
 	return 0, errors.New("broken")
+}
+
+func loadReportFixture(t *testing.T, baseURL string, name string) reportDTO {
+	data := loadFixture(t, name)
+
+	fixtureContent := string(data)
+	fixtureContent = strings.ReplaceAll(fixtureContent, "[[BASE_URL]]", baseURL)
+
+	var report reportDTO
+
+	err := json.Unmarshal([]byte(fixtureContent), &report)
+	require.NoError(t, err)
+
+	return report
+}
+
+func loadFixture(t *testing.T, name string) []byte {
+	t.Helper()
+
+	fixturePath := filepath.Join("testdata", "fixture", name)
+
+	data, err := os.ReadFile(fixturePath)
+	require.NoError(t, err)
+
+	return data
 }

@@ -1,0 +1,14 @@
+{
+    "root_url": "[[BASE_URL]]/about",
+    "depth": 5,
+    "pages": [
+        {
+            "url": "[[BASE_URL]]/about",
+            "depth": 0,
+            "status": "internal server error",
+            "http_status": 500,
+            "assets": [],
+            "broken_links": []
+        }
+    ]
+}

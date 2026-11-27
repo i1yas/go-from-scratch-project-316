@@ -1,0 +1,31 @@
+{
+    "root_url": "[[BASE_URL]]",
+    "depth": 5,
+    "pages": [
+        {
+            "url": "[[BASE_URL]]",
+            "depth": 0,
+            "status": "ok",
+            "http_status": 200,
+            "assets": [
+                {
+                    "url": "[[BASE_URL]]/logo.png",
+                    "type": "image",
+                    "size_bytes": 121,
+                    "status_code": 200
+                },
+                {
+                    "url": "[[BASE_URL]]/main.js",
+                    "type": "script",
+                    "status_code": 404
+                }
+            ],
+            "broken_links": [
+                {
+                    "url":         "[[BASE_URL]]/about",
+                    "status_code": 500
+                }
+            ]
+        }
+    ]
+}

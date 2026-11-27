@@ -1,0 +1,14 @@
+{
+    "root_url": "[[BASE_URL]]",
+    "depth": 0,
+    "pages": [
+        {
+            "url": "[[BASE_URL]]",
+            "depth": 0,
+            "status": "ok",
+            "http_status": 200,
+            "assets": [],
+            "broken_links": []
+        }
+    ]
+}
