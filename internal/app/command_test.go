@@ -73,7 +73,6 @@ func TestCommand(t *testing.T) {
 			require.Equal(t, tc.want, gotReport)
 		})
 	}
-
 }
 
 func TestCommand_Error(t *testing.T) {
@@ -175,15 +174,8 @@ func TestCommand_Error(t *testing.T) {
 				require.ErrorContains(t, err, contains)
 			}
 
-			output := stdout.String()
-			for _, contains := range tc.outputContains {
-				require.Contains(t, output, contains)
-			}
-
-			errOutput := stderr.String()
-			for _, contains := range tc.errOutputContains {
-				require.Contains(t, errOutput, contains)
-			}
+			requireStringContainsOnOf(t, stdout.String(), tc.outputContains)
+			requireStringContainsOnOf(t, stderr.String(), tc.errOutputContains)
 		})
 	}
 }
@@ -416,7 +408,7 @@ func (w *brokenWriter) Write([]byte) (int, error) {
 	return 0, errors.New("broken")
 }
 
-func loadReportFixture(t *testing.T, baseURL string, name string) reportDTO {
+func loadReportFixture(t *testing.T, baseURL, name string) reportDTO {
 	data := loadFixture(t, name)
 
 	fixtureContent := string(data)
@@ -439,4 +431,10 @@ func loadFixture(t *testing.T, name string) []byte {
 	require.NoError(t, err)
 
 	return data
+}
+
+func requireStringContainsOnOf(t *testing.T, s string, substrings []string) {
+	for _, contains := range substrings {
+		require.Contains(t, s, contains)
+	}
 }
