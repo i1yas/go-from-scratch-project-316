@@ -13,13 +13,13 @@ import (
 )
 
 var (
-	ErrNoRootURL      = errors.New("no root url provided")
+	ErrInvalidRootURL = crawler.ErrInvalidRootURL
 	ErrInvalidDepth   = crawler.ErrInvalidDepth
 	ErrInvalidRetries = crawler.ErrInvalidRetries
 	ErrInvalidDelay   = crawler.ErrInvalidDelay
 	ErrInvalidTimeout = crawler.ErrInvalidTimeout
 	ErrInvalidRPS     = errors.New("invalid RPS value")
-	ErrInvalidWorkers = fmt.Errorf("invalid workers: %w", crawler.ErrInvalidConcurrency)
+	ErrInvalidWorkers = errors.New("invalid workers")
 )
 
 // BuildCommand build crawler command
@@ -72,10 +72,11 @@ func BuildCommand() *cli.Command {
 				Required:  true,
 			},
 		},
+		ExitErrHandler: func(context.Context, *cli.Command, error) {},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			opts, err := parseOptions(cmd)
 			if err != nil {
-				return err
+				return exitWithError(cmd, incorrectUsageError(err), true)
 			}
 
 			opts.HTTPClient = &http.Client{}
@@ -83,12 +84,14 @@ func BuildCommand() *cli.Command {
 
 			output, err := crawler.Analyze(ctx, opts)
 			if err != nil {
-				return err
+				err = wrapCrawlerError(err)
+				return exitWithError(cmd, incorrectUsageError(err), true)
 			}
 
 			_, err = fmt.Fprintln(cmd.Root().Writer, string(output))
 			if err != nil {
-				return fmt.Errorf("failed to write output: %w", err)
+				err = fmt.Errorf("failed to write output: %s", err.Error())
+				return exitWithError(cmd, err, false)
 			}
 
 			return nil
@@ -150,4 +153,37 @@ func parseOptions(cmd *cli.Command) (crawler.Options, error) {
 	}
 
 	return opts, nil
+}
+
+func exitWithError(cmd *cli.Command, err error, showHelp bool) error {
+	_, writeErr := fmt.Fprintf(cmd.ErrWriter, "%s\n\n", err.Error())
+	if writeErr != nil {
+		return writeErr
+	}
+
+	if showHelp {
+		err := cli.ShowAppHelp(cmd)
+		if err != nil {
+			return err
+		}
+	}
+
+	cli.OsExiter(1)
+
+	return err
+}
+
+func wrapCrawlerError(err error) error {
+	switch {
+	case errors.Is(err, crawler.ErrInvalidConcurrency):
+		return fmt.Errorf("%w: %w", ErrInvalidWorkers, err)
+	default:
+		return err
+	}
+}
+
+const incorrectUsageMessagePrefix = "Incorrect Usage"
+
+func incorrectUsageError(err error) error {
+	return fmt.Errorf("%s: %w", incorrectUsageMessagePrefix, err)
 }
