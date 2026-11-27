@@ -1,0 +1,282 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+var binaryPath string
+
+const incorrectUsageMessagePrefix = "Incorrect Usage"
+
+func TestSmoke_AnalyzeEmptyPage(t *testing.T) {
+	serverAddr := setupTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(200)
+	})
+
+	rootURL := "http://" + serverAddr
+
+	cmd := exec.Command(
+		binaryPath,
+		"--depth", "5",
+		rootURL,
+	)
+
+	out, errOut, err := runCommand(cmd)
+	require.NoError(t, err)
+
+	require.Equal(t, 0, cmd.ProcessState.ExitCode())
+	require.Empty(t, errOut)
+
+	var got reportDTO
+
+	err = json.Unmarshal([]byte(out), &got)
+	require.NoError(t, err)
+
+	want := reportDTO{
+		RootURL: rootURL,
+		Depth:   5,
+		Pages: []pageDTO{
+			{
+				URL:        rootURL,
+				Depth:      0,
+				Status:     "ok",
+				HTTPStatus: 200,
+			},
+		},
+	}
+
+	require.Equal(t, want, got)
+}
+
+func TestSmoke_TerminateAfterLinksCollected(t *testing.T) {
+	blockReq := make(chan struct{})
+
+	rootPageContent := []byte(`
+	<html>
+		<body>
+			<a href="/blocking">Blocking link</a>
+		</body>
+	</html>
+	`)
+
+	serverAddr := setupTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.RequestURI {
+		case "/":
+			w.Header().Set("Content-Type", "text/html")
+
+			w.WriteHeader(200)
+
+			_, err := w.Write(rootPageContent)
+			require.NoError(t, err)
+		case "/blocking":
+			close(blockReq)
+			w.WriteHeader(200)
+		}
+	})
+
+	rootURL := "http://" + serverAddr
+
+	cmd := exec.Command(
+		binaryPath,
+		"--depth", "5",
+		rootURL,
+	)
+
+	var (
+		out    bytes.Buffer
+		errOut bytes.Buffer
+	)
+
+	cmd.Stdout = &out
+	cmd.Stderr = &errOut
+
+	err := cmd.Start()
+	require.NoError(t, err)
+
+	cmdDone := make(chan error)
+	go func() {
+		cmdDone <- cmd.Wait()
+	}()
+
+	select {
+	case <-blockReq:
+		err := cmd.Process.Signal(syscall.SIGTERM)
+		require.NoError(t, err)
+	case <-time.After(time.Second * 5):
+		t.Fatal("waited for request too long")
+	}
+
+	select {
+	case err := <-cmdDone:
+		require.NoError(t, err)
+	case <-time.After(time.Second * 5):
+		t.Fatal("waited for command exit doo long")
+	}
+
+	require.Equal(t, 0, cmd.ProcessState.ExitCode())
+	require.Empty(t, errOut.String())
+
+	var got reportDTO
+
+	err = json.Unmarshal(out.Bytes(), &got)
+	require.NoError(t, err)
+
+	want := reportDTO{
+		RootURL: rootURL,
+		Depth:   5,
+		Pages: []pageDTO{
+			{
+				URL:        rootURL,
+				Depth:      0,
+				Status:     "ok",
+				HTTPStatus: 200,
+			},
+		},
+	}
+
+	require.Equal(t, want, got)
+}
+
+func TestSmoke_NoRootURL(t *testing.T) {
+	cmd := exec.Command(binaryPath)
+
+	out, errOut, err := runCommand(cmd)
+	require.Error(t, err)
+
+	require.Equal(t, 1, cmd.ProcessState.ExitCode())
+
+	require.Contains(t, out, "USAGE:")
+	require.Contains(t, errOut, incorrectUsageMessagePrefix)
+	require.Contains(t, errOut, "url")
+}
+
+func TestSmoke_InvalidFlagValue(t *testing.T) {
+	cmd := exec.Command(binaryPath, "--workers", "-5", "http://localhost:1234")
+
+	out, errOut, err := runCommand(cmd)
+	require.Error(t, err)
+
+	require.Equal(t, 1, cmd.ProcessState.ExitCode())
+
+	require.Contains(t, out, "USAGE:")
+	require.Contains(t, errOut, incorrectUsageMessagePrefix)
+	require.Contains(t, errOut, "workers")
+}
+
+func TestSmoke_UnkownFlag(t *testing.T) {
+	cmd := exec.Command(binaryPath, "--unknown-flag", "http://localhost:1234")
+
+	out, errOut, err := runCommand(cmd)
+	require.Error(t, err)
+
+	require.Equal(t, 1, cmd.ProcessState.ExitCode())
+
+	require.Contains(t, out, "USAGE:")
+	require.Contains(t, errOut, incorrectUsageMessagePrefix)
+	require.Contains(t, errOut, "unknown-flag")
+}
+
+func TestMain(m *testing.M) {
+	tempDir, err := os.MkdirTemp("", "hexlet-go-crawler-*")
+	if err != nil {
+		log.Fatalf("Failed to create temp dir: %s", err.Error())
+	}
+
+	bin, err := buildTestingBinary(context.Background(), tempDir)
+	if err != nil {
+		log.Fatalf("Failed to build binary: %s", err.Error())
+	}
+
+	binaryPath = bin
+
+	m.Run()
+}
+
+type reportDTO struct {
+	RootURL string    `json:"root_url"`
+	Depth   int       `json:"depth"`
+	Pages   []pageDTO `json:"pages"`
+}
+
+type pageDTO struct {
+	URL        string `json:"url"`
+	Depth      int    `json:"depth"`
+	Status     string `json:"status"`
+	HTTPStatus int    `json:"http_status"`
+	Error      string `json:"error"`
+}
+
+func buildTestingBinary(ctx context.Context, dir string) (string, error) {
+	bin := filepath.Join(dir, "bin")
+	cmd := exec.CommandContext(ctx, "go", "build", "-o", bin, ".")
+
+	err := cmd.Run()
+	if err != nil {
+		return "", err
+	}
+
+	return bin, nil
+}
+
+func runCommand(cmd *exec.Cmd) (string, string, error) {
+	var (
+		out    bytes.Buffer
+		errOut bytes.Buffer
+	)
+
+	cmd.Stdout = &out
+	cmd.Stderr = &errOut
+
+	err := cmd.Run()
+
+	return out.String(), errOut.String(), err
+}
+
+func setupTestServer(t *testing.T, handler http.HandlerFunc) string {
+	t.Helper()
+
+	addr := pickFreeAddr(t)
+
+	server := &http.Server{
+		Addr:    addr,
+		Handler: handler,
+	}
+
+	go func() {
+		err := server.ListenAndServe()
+		require.ErrorIs(t, err, http.ErrServerClosed)
+	}()
+
+	t.Cleanup(func() {
+		err := server.Close()
+		require.NoError(t, err)
+	})
+
+	return addr
+}
+
+func pickFreeAddr(t *testing.T) string {
+	t.Helper()
+
+	conn, err := net.Listen("tcp", "127.0.0.1:")
+	require.NoError(t, err)
+
+	addr := conn.Addr().String()
+
+	require.NoError(t, conn.Close())
+
+	return addr
+}
