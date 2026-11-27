@@ -66,6 +66,7 @@ func TestCommand_Error(t *testing.T) {
 		args              []string
 		writer            io.Writer
 		errorContains     []string
+		err               error
 		outputContains    []string
 		errOutputContains []string
 	}{
@@ -99,9 +100,9 @@ func TestCommand_Error(t *testing.T) {
 			},
 		},
 		{
-			name:           "invalid type of flag value",
+			name:           "invalid flag value",
 			args:           []string{"--workers", "-5", freeURL},
-			errorContains:  []string{ErrInvalidWorkers.Error()},
+			err:            ErrInvalidWorkers,
 			outputContains: []string{"USAGE:"},
 			errOutputContains: []string{
 				incorrectUsageMessagePrefix,
@@ -112,7 +113,7 @@ func TestCommand_Error(t *testing.T) {
 		{
 			name:           "failed to parse option",
 			args:           []string{"--timeout", "abc", freeURL},
-			errorContains:  []string{ErrInvalidTimeout.Error()},
+			err:            ErrInvalidTimeout,
 			outputContains: []string{"USAGE:"},
 			errOutputContains: []string{
 				incorrectUsageMessagePrefix,
@@ -123,7 +124,7 @@ func TestCommand_Error(t *testing.T) {
 			name:              "failed to write",
 			args:              []string{freeURL},
 			writer:            &brokenWriter{},
-			errorContains:     []string{ErrFailedToWrite.Error()},
+			err:               ErrFailedToWrite,
 			errOutputContains: []string{ErrFailedToWrite.Error()},
 		},
 	}
@@ -147,6 +148,10 @@ func TestCommand_Error(t *testing.T) {
 			args := append([]string{"crawler"}, tc.args...)
 
 			err := cmd.Run(t.Context(), args)
+
+			if tc.err != nil {
+				require.ErrorIs(t, err, tc.err)
+			}
 
 			for _, contains := range tc.errorContains {
 				require.ErrorContains(t, err, contains)
