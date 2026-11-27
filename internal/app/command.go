@@ -91,7 +91,7 @@ func BuildCommand() *cli.Command {
 
 			_, err = fmt.Fprintln(cmd.Root().Writer, string(output))
 			if err != nil {
-				err = fmt.Errorf("%w: %s", ErrFailedToWrite, err.Error())
+				err = fmt.Errorf("%w: %w", ErrFailedToWrite, err)
 				return exitWithError(cmd, err, false)
 			}
 
