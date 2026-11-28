@@ -28,7 +28,11 @@ func TestSmoke_AnalyzeEmptyPage(t *testing.T) {
 
 	rootURL := "http://" + serverAddr
 
-	cmd := exec.Command(
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+	defer cancel()
+
+	cmd := exec.CommandContext(
+		ctx,
 		binaryPath,
 		"--depth", "5",
 		rootURL,
@@ -89,7 +93,11 @@ func TestSmoke_TerminateAfterLinksCollected(t *testing.T) {
 
 	rootURL := "http://" + serverAddr
 
-	cmd := exec.Command(
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+	defer cancel()
+
+	cmd := exec.CommandContext(
+		ctx,
 		binaryPath,
 		"--depth", "5",
 		rootURL,
@@ -151,7 +159,10 @@ func TestSmoke_TerminateAfterLinksCollected(t *testing.T) {
 }
 
 func TestSmoke_NoRootURL(t *testing.T) {
-	cmd := exec.Command(binaryPath)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, binaryPath)
 
 	out, errOut, err := runCommand(cmd)
 	require.Error(t, err)
@@ -164,7 +175,15 @@ func TestSmoke_NoRootURL(t *testing.T) {
 }
 
 func TestSmoke_InvalidFlagValue(t *testing.T) {
-	cmd := exec.Command(binaryPath, "--workers", "-5", "http://localhost:1234")
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+	defer cancel()
+
+	cmd := exec.CommandContext(
+		ctx,
+		binaryPath,
+		"--workers", "-5",
+		"http://localhost:1234",
+	)
 
 	out, errOut, err := runCommand(cmd)
 	require.Error(t, err)
@@ -177,7 +196,15 @@ func TestSmoke_InvalidFlagValue(t *testing.T) {
 }
 
 func TestSmoke_UnkownFlag(t *testing.T) {
-	cmd := exec.Command(binaryPath, "--unknown-flag", "http://localhost:1234")
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+	defer cancel()
+
+	cmd := exec.CommandContext(
+		ctx,
+		binaryPath,
+		"--unknown-flag",
+		"http://localhost:1234",
+	)
 
 	out, errOut, err := runCommand(cmd)
 	require.Error(t, err)
@@ -195,7 +222,10 @@ func TestMain(m *testing.M) {
 		log.Fatalf("Failed to create temp dir: %s", err.Error())
 	}
 
-	bin, err := buildTestingBinary(context.Background(), tempDir)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*5)
+	defer cancel()
+
+	bin, err := buildTestingBinary(ctx, tempDir)
 	if err != nil {
 		log.Fatalf("Failed to build binary: %s", err.Error())
 	}
