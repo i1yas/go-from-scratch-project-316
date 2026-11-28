@@ -94,7 +94,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 	links := []link{
 		{
 			url:   e.rootURL,
-			typ:   htmlparser.LinkTypeAnchor,
+			typ:   pageLink,
 			depth: 0,
 		},
 	}
@@ -192,9 +192,10 @@ func (e *Engine) processPageResult(page *pageResult) []link {
 		for _, l := range page.links {
 			linkURL := l.url.String()
 
-			if l.typ != htmlparser.LinkTypeAnchor {
+			switch l.typ {
+			case assetLink:
 				e.assetToParentsMapper[linkURL] = append(e.assetToParentsMapper[linkURL], page)
-			} else {
+			case pageLink:
 				e.pageToParentsMapper[linkURL] = append(e.pageToParentsMapper[linkURL], page)
 			}
 
@@ -273,10 +274,12 @@ func (e *Engine) worker(ctx context.Context, params workerParams) {
 
 func (e *Engine) analyzeLink(ctx context.Context, l link) (result, error) {
 	switch l.typ {
-	case htmlparser.LinkTypeAnchor:
+	case pageLink:
 		return e.analyzePage(ctx, l)
-	default:
+	case assetLink:
 		return e.analyzeAsset(ctx, l)
+	default:
+		return nil, errors.New("unsupported link type")
 	}
 }
 
@@ -363,7 +366,8 @@ func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) (resu
 
 		page.links = append(page.links, link{
 			url:    l.URL,
-			typ:    l.Type,
+			typ:    linkSourceToLinkType(l.Type),
+			source: &l.Type,
 			depth:  page.depth + 1,
 			parent: page,
 		})
@@ -393,7 +397,7 @@ func (e *Engine) analyzePageError(page *pageResult, resp *http.Response, reqErr 
 func (e *Engine) analyzeAsset(ctx context.Context, l link) (*assetResult, error) {
 	asset := &assetResult{
 		url:    l.url,
-		typ:    linkTypeToAssetType(l.typ),
+		typ:    assetTypeFromLink(l),
 		parent: l.parent,
 	}
 

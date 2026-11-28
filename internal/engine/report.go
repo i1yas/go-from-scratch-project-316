@@ -68,8 +68,12 @@ type Asset struct {
 	Error      error
 }
 
-func linkTypeToAssetType(linkType htmlparser.LinkType) AssetType {
-	switch linkType {
+func assetTypeFromLink(l link) AssetType {
+	if l.source == nil {
+		return AssetTypeOther
+	}
+
+	switch *l.source {
 	case htmlparser.LinkTypeImage:
 		return AssetTypeImage
 	case htmlparser.LinkTypeStyle:
