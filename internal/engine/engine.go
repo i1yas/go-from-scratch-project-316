@@ -347,8 +347,8 @@ func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) (resu
 	}
 
 	doc, err := goquery.NewDocumentFromReader(resp.Body)
-	if err != nil {
-		return nil, err
+	if err != nil && e.analyzePageError(page, nil, err) {
+		return page, nil
 	}
 
 	page.seo = analyzeSEO(doc, docType)
@@ -380,11 +380,13 @@ func (e *Engine) analyzePageError(page *pageResult, resp *http.Response, reqErr 
 	if reqErr != nil {
 		page.err = reqErr
 		page.status = "error"
+		page.statusCode = 0
 
 		return true
 	}
 
 	if resp.StatusCode >= 400 {
+		page.err = nil
 		page.status = statusText(resp.Status)
 		page.statusCode = resp.StatusCode
 

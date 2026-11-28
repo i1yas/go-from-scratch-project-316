@@ -1369,6 +1369,54 @@ func TestEngineAnalyze_NetworkError(t *testing.T) {
 	requireReportMatches(t, want, got)
 }
 
+func TestEngineAnalyze_NetworkErrorDuringBodyRead(t *testing.T) {
+	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+		"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
+			_, err := w.Write([]byte("<html><body>"))
+			require.NoError(t, err)
+
+			f, ok := w.(http.Flusher)
+			require.True(t, ok, "given ResponseWriter does not implement Flusher")
+
+			f.Flush()
+
+			err = tu.HijackAndClose(w)
+			require.NoError(t, err)
+		}},
+	}, nil)
+
+	rootURL := testURL(t, "http://test.com")
+
+	want := Report{
+		RootURL: rootURL,
+		Depth:   1,
+		Pages: []PageReport{
+			{
+				URL:    rootURL,
+				Depth:  0,
+				Status: "error",
+				Error:  io.ErrUnexpectedEOF,
+			},
+		},
+	}
+
+	e, err := New(Options{
+		URL:        rootURL.String(),
+		Depth:      1,
+		UserAgent:  "test",
+		HTTPClient: server.Client,
+	})
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+	defer cancel()
+
+	got, err := e.Analyze(ctx)
+	require.NoError(t, err)
+
+	requireReportMatches(t, want, got)
+}
+
 func TestEngineAnalyze_CancelContextBeforeStart(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
