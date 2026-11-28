@@ -3,6 +3,7 @@ package testutils
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"math"
 	"net"
 	"net/http"
@@ -241,19 +242,24 @@ func HijackAndCloseHandler(t *testing.T) http.HandlerFunc {
 	t.Helper()
 
 	return func(w http.ResponseWriter, _ *http.Request) {
-		hj, ok := w.(http.Hijacker)
-		if !ok {
-			t.Fatal("hijacking not supported")
-		}
-
-		conn, _, err := hj.Hijack()
-		if err != nil {
-			t.Error(err)
-			return
-		}
-
-		require.NoError(t, conn.Close())
+		err := HijackAndClose(w)
+		require.NoError(t, err)
 	}
+}
+
+// HijackAndClose hijacks response and closes connection
+func HijackAndClose(w http.ResponseWriter) error {
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		return errors.New("hijacking not supported")
+	}
+
+	conn, _, err := hj.Hijack()
+	if err != nil {
+		return err
+	}
+
+	return conn.Close()
 }
 
 func matchCallByURI(c call, uri string) bool {
