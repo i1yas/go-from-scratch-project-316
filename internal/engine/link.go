@@ -16,14 +16,14 @@ const (
 type link struct {
 	url    *url.URL
 	typ    linkType
-	source *htmlparser.LinkType
+	source *htmlparser.LinkSource
 	depth  int
 	parent *pageResult
 }
 
-func linkSourceToLinkType(source htmlparser.LinkType) linkType {
+func linkSourceToLinkType(source htmlparser.LinkSource) linkType {
 	switch source {
-	case htmlparser.LinkTypeAnchor:
+	case htmlparser.LinkSourceAnchor:
 		return pageLink
 	default:
 		return assetLink

@@ -25,52 +25,52 @@ func TestExtractLinks_PageWithLinks(t *testing.T) {
 
 	wantLinks := []Link{
 		{
-			Type: LinkTypeStyle,
-			URL:  testURL(t, "http://test.com/style.css"),
+			Source: LinkSourceStyle,
+			URL:    testURL(t, "http://test.com/style.css"),
 		},
 		{
-			Type: LinkTypeAnchor,
-			URL:  testURL(t, "http://test.com/link"),
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://test.com/link"),
 		},
 		{
-			Type: LinkTypeAnchor,
-			URL:  testURL(t, "http://test.com/inner-page/relative-with-dot"),
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://test.com/inner-page/relative-with-dot"),
 		},
 		{
-			Type: LinkTypeAnchor,
-			URL:  testURL(t, "http://test.com/inner-page/relative-no-dot"),
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://test.com/inner-page/relative-no-dot"),
 		},
 		{
-			Type: LinkTypeAnchor,
-			URL:  testURL(t, "http://test.com/relative-5-dir-up"),
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://test.com/relative-5-dir-up"),
 		},
 		{
-			Type: LinkTypeAnchor,
-			URL:  testURL(t, "http://test.com/item-1"),
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://test.com/item-1"),
 		},
 		{
-			Type: LinkTypeAnchor,
-			URL:  testURL(t, "http://test.com/item-2"),
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://test.com/item-2"),
 		},
 		{
-			Type: LinkTypeImage,
-			URL:  testURL(t, "http://test.com/image"),
+			Source: LinkSourceImage,
+			URL:    testURL(t, "http://test.com/image"),
 		},
 		{
-			Type: LinkTypeAnchor,
-			URL:  testURL(t, "http://test.com/banner"),
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://test.com/banner"),
 		},
 		{
-			Type: LinkTypeAnchor,
-			URL:  testURL(t, "https://example.com/page?param=value"),
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "https://example.com/page?param=value"),
 		},
 		{
-			Type: LinkTypeAnchor,
-			URL:  testURL(t, "http://example.com/page?param=value"),
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://example.com/page?param=value"),
 		},
 		{
-			Type: LinkTypeScript,
-			URL:  testURL(t, "http://test.com/script.js"),
+			Source: LinkSourceScript,
+			URL:    testURL(t, "http://test.com/script.js"),
 		},
 	}
 
@@ -138,14 +138,14 @@ func requireLinksMatch(t *testing.T, wantLinks, gotLinks []Link) {
 		wantLink := wantLinks[i]
 		gotLink := gotLinks[i]
 
-		assert.Equal(t, wantLink.Type, gotLink.Type, wantLink.URL.String())
+		assert.Equal(t, wantLink.Source, gotLink.Source, wantLink.URL.String())
 		require.Equal(t, wantLink.URL.String(), gotLink.URL.String())
 	}
 }
 
 func compareLinks(l1, l2 Link) int {
-	a := l1.URL.String() + string(l1.Type)
-	b := l2.URL.String() + string(l2.Type)
+	a := l1.URL.String() + string(l1.Source)
+	b := l2.URL.String() + string(l2.Source)
 
 	return strings.Compare(a, b)
 }

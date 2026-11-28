@@ -366,8 +366,8 @@ func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) (resu
 
 		page.links = append(page.links, link{
 			url:    l.URL,
-			typ:    linkSourceToLinkType(l.Type),
-			source: &l.Type,
+			typ:    linkSourceToLinkType(l.Source),
+			source: &l.Source,
 			depth:  page.depth + 1,
 			parent: page,
 		})

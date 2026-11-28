@@ -74,11 +74,11 @@ func assetTypeFromLink(l link) AssetType {
 	}
 
 	switch *l.source {
-	case htmlparser.LinkTypeImage:
+	case htmlparser.LinkSourceImage:
 		return AssetTypeImage
-	case htmlparser.LinkTypeStyle:
+	case htmlparser.LinkSourceStyle:
 		return AssetTypeStyle
-	case htmlparser.LinkTypeScript:
+	case htmlparser.LinkSourceScript:
 		return AssetTypeScript
 	default:
 		return AssetTypeOther

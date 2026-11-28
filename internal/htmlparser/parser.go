@@ -8,26 +8,26 @@ import (
 	"golang.org/x/net/html"
 )
 
-// LinkType represents link type: anchor, image, style, script or other
-type LinkType string
+// LinkSource represents link source: anchor, image, style, script or other
+type LinkSource string
 
 const (
-	// LinkTypeAnchor represents link from <a> tag
-	LinkTypeAnchor LinkType = "anchor"
-	// LinkTypeImage represents link from <img> tag
-	LinkTypeImage LinkType = "image"
-	// LinkTypeStyle represents link from <link rel="stylesheet" ...> tag
-	LinkTypeStyle LinkType = "style"
-	// LinkTypeScript represents link from <script> tag
-	LinkTypeScript LinkType = "script"
-	// LinkTypeOther groups all other links
-	LinkTypeOther LinkType = "other"
+	// LinkSourceAnchor represents link from <a> tag
+	LinkSourceAnchor LinkSource = "anchor"
+	// LinkSourceImage represents link from <img> tag
+	LinkSourceImage LinkSource = "image"
+	// LinkSourceStyle represents link from <link rel="stylesheet" ...> tag
+	LinkSourceStyle LinkSource = "style"
+	// LinkSourceScript represents link from <script> tag
+	LinkSourceScript LinkSource = "script"
+	// LinkSourceOther groups all other links
+	LinkSourceOther LinkSource = "other"
 )
 
 // Link represents link in html document
 type Link struct {
-	Type LinkType
-	URL  *url.URL
+	Source LinkSource
+	URL    *url.URL
 }
 
 // ExtractLinks extracts links from html document
@@ -69,8 +69,8 @@ func extractLinkFromNode(node *html.Node, docURL *url.URL) (Link, bool) {
 	}
 
 	return Link{
-		Type: typ,
-		URL:  u,
+		Source: typ,
+		URL:    u,
 	}, true
 }
 
@@ -115,40 +115,40 @@ func joinPath(link, docURL *url.URL) (string, bool) {
 	return path, true
 }
 
-func extractRawLinkFromNode(node *html.Node) (string, LinkType, bool) {
+func extractRawLinkFromNode(node *html.Node) (string, LinkSource, bool) {
 	switch node.Data {
 	case "a":
 		href, ok := attr(node, "href")
 		if !ok {
-			return "", LinkTypeOther, false
+			return "", LinkSourceOther, false
 		}
 
-		return href, LinkTypeAnchor, true
+		return href, LinkSourceAnchor, true
 	case "link":
 		href, ok := cssHrefFromLinkTag(node)
 		if !ok {
-			return "", LinkTypeOther, false
+			return "", LinkSourceOther, false
 		}
 
-		return href, LinkTypeStyle, true
+		return href, LinkSourceStyle, true
 	case "script":
 		src, ok := attr(node, "src")
 		if !ok {
-			return "", LinkTypeOther, false
+			return "", LinkSourceOther, false
 		}
 
-		return src, LinkTypeScript, true
+		return src, LinkSourceScript, true
 	case "img":
 		src, ok := attr(node, "src")
 		if !ok {
-			return "", LinkTypeOther, false
+			return "", LinkSourceOther, false
 		}
 
-		return src, LinkTypeImage, true
+		return src, LinkSourceImage, true
 		// TODO: video, audio, source, etc
 	}
 
-	return "", LinkTypeOther, false
+	return "", LinkSourceOther, false
 }
 
 func cssHrefFromLinkTag(node *html.Node) (string, bool) {
