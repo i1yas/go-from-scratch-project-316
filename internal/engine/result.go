@@ -3,8 +3,6 @@ package engine
 import (
 	"net/url"
 	"time"
-
-	"code/internal/htmlparser"
 )
 
 type result interface {
@@ -57,28 +55,4 @@ func (*omitedResult) isResult() {}
 
 func (or *omitedResult) key() string {
 	return ""
-}
-
-type linkType string
-
-const (
-	pageLink  linkType = "page"
-	assetLink linkType = "asset"
-)
-
-type link struct {
-	url    *url.URL
-	typ    linkType
-	source *htmlparser.LinkType
-	depth  int
-	parent *pageResult
-}
-
-func linkSourceToLinkType(source htmlparser.LinkType) linkType {
-	switch source {
-	case htmlparser.LinkTypeAnchor:
-		return pageLink
-	default:
-		return assetLink
-	}
 }
