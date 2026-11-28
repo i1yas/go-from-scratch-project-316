@@ -37,7 +37,7 @@ type call struct {
 type TestServer struct {
 	Client *http.Client
 	calls  []call
-	mu     sync.Mutex
+	mu     *sync.Mutex
 }
 
 // SetupTestServer creates and sets up [TestServer]
@@ -50,7 +50,7 @@ func SetupTestServer(
 	t.Helper()
 
 	server := &TestServer{
-		mu: sync.Mutex{},
+		mu: &sync.Mutex{},
 	}
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
