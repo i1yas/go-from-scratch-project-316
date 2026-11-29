@@ -39,6 +39,16 @@ func TestParse(t *testing.T) {
 			want:  "http://example.com?param=value",
 		},
 		{
+			name:  "valid url with IP address",
+			input: "http://1.2.3.4/page",
+			want:  "http://1.2.3.4/page",
+		},
+		{
+			name:  "valid url with port",
+			input: "http://localhost:8080/nested/page",
+			want:  "http://localhost:8080/nested/page",
+		},
+		{
 			name:  "host normalized",
 			input: "http://EXAMPLE.COM",
 			want:  "http://example.com",
