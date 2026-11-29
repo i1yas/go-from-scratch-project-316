@@ -1085,7 +1085,10 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 		"/script.js":   {Fn: tu.HijackAndCloseHandler(t)},
 		"/image-1.png": {Status: 200, Body: make([]byte, 121), OmitContentLength: true},
 		"/image-2.png": {Status: 200, ContentLength: 121},
-	}, nil)
+	}, map[string]tu.TestServerRoute{
+		"/analytics.js": {Status: 200, ContentLength: 456},
+		"/broken.js":    {Status: 500},
+	})
 
 	rootURL := testURL(t, "http://test.com")
 
@@ -1173,6 +1176,12 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 
 	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/image-3.png"))
 	assert.Equal(t, 0, server.CallsCountToRoute("GET", "/image-3.png"))
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "external-service.io/analytics.js"))
+	assert.Equal(t, 0, server.CallsCountToRoute("GET", "external-service.io/analytics.js"))
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "external-service.io/broken.js"))
+	assert.Equal(t, 0, server.CallsCountToRoute("GET", "external-service.io/broken.js"))
 }
 
 func TestEngineAnalyze_BrokenLinks(t *testing.T) {
