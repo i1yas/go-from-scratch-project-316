@@ -674,7 +674,7 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		require.Greater(t, totalCallsCount, 0)
 		require.LessOrEqual(t, totalCallsCount, maxCalls)
 
-		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(), delay-slack)
+		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t, "test.com"), delay-slack)
 	})
 
 	t.Run("more calls without delay", func(t *testing.T) {

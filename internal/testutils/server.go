@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"math"
 	"net"
 	"net/http"
@@ -30,6 +31,7 @@ type TestServerRoute struct {
 type call struct {
 	method string
 	uri    string
+	host   string
 	time   time.Time
 }
 
@@ -61,6 +63,7 @@ func SetupTestServer(
 			server.calls = append(server.calls, call{
 				method: r.Method,
 				uri:    r.Host + r.RequestURI,
+				host:   r.Host,
 				time:   reqT,
 			})
 			server.mu.Unlock()
@@ -169,29 +172,37 @@ func (ts *TestServer) CallsCountToRoute(method, uri string) int {
 }
 
 // MinDelayBetweenRequests calculates min delay between requests
-func (ts *TestServer) MinDelayBetweenRequests() time.Duration {
+func (ts *TestServer) MinDelayBetweenRequests(t *testing.T, host string) time.Duration {
 	defer ts.mu.Unlock()
 
 	ts.mu.Lock()
 
 	minDelay := time.Duration(math.MaxInt64)
 
-	if len(ts.calls) == 0 {
-		return minDelay
-	}
+	var lastT *time.Time
 
-	lastT := ts.calls[0].time
-
-	for i := 1; i < len(ts.calls); i++ {
+	for i := 0; i < len(ts.calls); i++ {
 		call := ts.calls[i]
 
-		delay := call.time.Sub(lastT)
-		if delay < minDelay {
-			minDelay = delay
+		if call.host != host {
+			continue
 		}
 
-		lastT = call.time
+		if lastT != nil {
+			delay := call.time.Sub(*lastT)
+			if delay < minDelay {
+				minDelay = delay
+			}
+		}
+
+		lastT = &call.time
 	}
+
+	hasCallsToHost := lastT != nil
+
+	require.True(t, hasCallsToHost,
+		fmt.Sprintf("server did not receive requests to host '%s'", host),
+	)
 
 	return minDelay
 }
