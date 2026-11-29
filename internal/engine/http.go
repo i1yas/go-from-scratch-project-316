@@ -5,17 +5,34 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"unicode"
 )
 
 func statusText(statusLine string) string {
+	digits := 0
+
 	for i, r := range statusLine {
-		if unicode.IsSpace(r) {
-			return strings.ToLower(statusLine[i+1:])
+		if r >= '0' && r <= '9' {
+			digits++
+			continue
+		}
+
+		if digits == 0 {
+			return normalizeStatusText(statusLine)
+		}
+
+		if r == ' ' {
+			return normalizeStatusText(statusLine[i+1:])
 		}
 	}
 
 	return ""
+}
+
+func normalizeStatusText(text string) string {
+	s := strings.ToLower(text)
+	s = strings.TrimSpace(s)
+
+	return s
 }
 
 func responseBodySize(resp *http.Response) (int64, error) {
