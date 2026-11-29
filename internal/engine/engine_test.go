@@ -730,6 +730,39 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 
 		require.Greater(t, server.TotalCallsCount(), 0)
 	})
+
+	t.Run("delay on different hosts", func(t *testing.T) {
+		rootPageContent := generatePageWithLinks([]string{
+			"http://external-1.com",
+			"http://external-2.com",
+			"http://external-3.com",
+		})
+
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/": {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+		}, nil)
+
+		delay := time.Hour
+
+		e, err := New(Options{
+			URL:        "http://test.com",
+			Depth:      1,
+			Delay:      delay,
+			HTTPClient: server.Client,
+		})
+		require.NoError(t, err)
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+		defer cancel()
+
+		_, err = e.Analyze(ctx)
+		require.NoError(t, err)
+
+		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t, "test.com"), delay)
+		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t, "external-1.com"), delay)
+		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t, "external-2.com"), delay)
+		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t, "external-3.com"), delay)
+	})
 }
 
 func TestEngineAnalyze_Timeout(t *testing.T) {
