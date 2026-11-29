@@ -139,7 +139,7 @@ func TestCommand_Error(t *testing.T) {
 			},
 		},
 		{
-			name:           "missing root url",
+			name:           "invalid root url",
 			args:           []string{"invalid"},
 			outputContains: []string{"USAGE:"},
 			errOutputContains: []string{
