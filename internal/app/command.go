@@ -13,14 +13,15 @@ import (
 )
 
 var (
-	ErrInvalidRootURL = crawler.ErrInvalidRootURL
-	ErrInvalidDepth   = crawler.ErrInvalidDepth
-	ErrInvalidRetries = crawler.ErrInvalidRetries
-	ErrInvalidDelay   = crawler.ErrInvalidDelay
-	ErrInvalidTimeout = crawler.ErrInvalidTimeout
-	ErrInvalidRPS     = errors.New("invalid RPS value")
-	ErrInvalidWorkers = errors.New("invalid workers")
-	ErrFailedToWrite  = errors.New("failed to write")
+	ErrTooManyArguments = errors.New("too many arguments")
+	ErrInvalidRootURL   = crawler.ErrInvalidRootURL
+	ErrInvalidDepth     = crawler.ErrInvalidDepth
+	ErrInvalidRetries   = crawler.ErrInvalidRetries
+	ErrInvalidDelay     = crawler.ErrInvalidDelay
+	ErrInvalidTimeout   = crawler.ErrInvalidTimeout
+	ErrInvalidRPS       = errors.New("invalid RPS value")
+	ErrInvalidWorkers   = errors.New("invalid workers")
+	ErrFailedToWrite    = errors.New("failed to write")
 )
 
 // BuildCommand build crawler command
@@ -114,6 +115,14 @@ func processFlags(flags []cli.Flag) []cli.Flag {
 }
 
 func parseOptions(cmd *cli.Command) (crawler.Options, error) {
+	extraAguments := cmd.Args().Len()
+	expectedArguments := 1
+	gotArguments := expectedArguments + extraAguments
+
+	if extraAguments > 0 {
+		return crawler.Options{}, fmt.Errorf("%w: expected 1 argument, got %d", ErrTooManyArguments, gotArguments)
+	}
+
 	rootURL := cmd.StringArg("url")
 
 	depth := cmd.Int("depth")

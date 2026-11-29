@@ -117,7 +117,8 @@ func TestCommand_ContextCanceledBeforeRun(t *testing.T) {
 }
 
 func TestCommand_Error(t *testing.T) {
-	freeURL := "http://localhost:1234"
+	freeAddr := pickFreeAddr(t)
+	freeURL := "http://" + freeAddr
 
 	cases := []struct {
 		name              string
@@ -145,6 +146,16 @@ func TestCommand_Error(t *testing.T) {
 			errOutputContains: []string{
 				incorrectUsageMessagePrefix,
 				ErrInvalidRootURL.Error(),
+			},
+		},
+		{
+			name:           "too many params",
+			args:           []string{freeURL, freeURL},
+			outputContains: []string{"USAGE:"},
+			err:            ErrTooManyArguments,
+			errOutputContains: []string{
+				incorrectUsageMessagePrefix,
+				ErrTooManyArguments.Error(),
 			},
 		},
 		{
@@ -206,6 +217,7 @@ func TestCommand_Error(t *testing.T) {
 			args := append([]string{"crawler"}, tc.args...)
 
 			err := cmd.Run(t.Context(), args)
+			require.Error(t, err)
 
 			if tc.err != nil {
 				require.ErrorIs(t, err, tc.err)
