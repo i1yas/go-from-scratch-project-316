@@ -358,14 +358,13 @@ func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) (resu
 	page.links = make([]link, 0, len(links))
 
 	for _, docLink := range links {
-		if err := weburl.ValidateURL(docLink.URL); err != nil {
+		docURL, err := weburl.FromURL(docLink.URL)
+		if err != nil {
 			continue
 		}
 
-		weburl.NormalizeURL(docLink.URL)
-
 		page.links = append(page.links, link{
-			url:    docLink.URL,
+			url:    docURL,
 			typ:    linkSourceToLinkType(docLink.Source),
 			source: &docLink.Source,
 			depth:  page.depth + 1,
