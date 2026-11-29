@@ -2,37 +2,393 @@
 
 [![hexlet-check](https://github.com/i1yas/go-from-scratch-project-316/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/i1yas/go-from-scratch-project-316/actions)
 
-Разработайте утилиту для обхода и анализа сайтов
-
-Учебный проект Хекслета: https://ru.hexlet.io/programs/go-from-scratch
-
-
-## Стек
-
-- Go
+Утилита для обхода и анализа сайтов
 
 ## Установка
-
-<!-- Опишите установку: клонирование, зависимости, переменные окружения -->
 
 ```bash
 git clone https://github.com/i1yas/go-from-scratch-project-316.git
 cd go-from-scratch-project-316
+make build
 ```
 
 ## Использование
 
-<!-- Добавьте примеры запуска и запись asciinema — именно это смотрит работодатель -->
+### Обход сайта, параметры по умолчанию
 
----
+```bash
+./bin/hexlet-go-crawler http://mysite/page
+```
 
 <details>
-<summary>Автоматические тесты Хекслета</summary>
+<summary>Вывод команды</summary>
 
-Тесты запускаются на каждый коммит. За запуск отвечает файл `.github/workflows/hexlet-check.yml` — не удаляйте и не переименовывайте ни его, ни репозиторий.
+```json
+{
+    "root_url": "http://mysite/page",
+    "depth": 10,
+    "generated_at": "2026-11-29T19:38:07Z",
+    "pages": [
+        {
+            "url": "http://mysite/page",
+            "depth": 0,
+            "http_status": 200,
+            "status": "ok",
+            "seo": {
+                "has_title": true,
+                "has_description": true,
+                "has_h1": true,
+                "title": "Example page",
+                "description": "This is page description"
+            },
+            "assets": [
+                {
+                    "url": "http://mysite/logo.png",
+                    "type": "image",
+                    "size_bytes": 0,
+                    "status_code": 400
+                },
+                {
+                    "url": "http://mysite/script.js",
+                    "type": "script",
+                    "size_bytes": 3464,
+                    "status_code": 200
+                },
+                {
+                    "url": "http://mysite/common.css",
+                    "type": "style",
+                    "size_bytes": 516,
+                    "status_code": 200
+                },
+                {
+                    "url": "http://mysite/special.css",
+                    "type": "style",
+                    "size_bytes": 124,
+                    "status_code": 200
+                }
+            ],
+            "broken_links": [
+                {
+                    "url": "http://mysite/broken",
+                    "status_code": 400
+                }
+            ],
+            "discovered_at": "2026-11-29T19:38:07Z"
+        },
+        {
+            "url": "http://mysite/about",
+            "depth": 1,
+            "http_status": 200,
+            "status": "ok",
+            "seo": {
+                "has_title": false,
+                "has_description": false,
+                "has_h1": false,
+                "title": "",
+                "description": ""
+            },
+            "assets": [
+                {
+                    "url": "http://mysite/common.css",
+                    "type": "style",
+                    "size_bytes": 516,
+                    "status_code": 200
+                }
+            ],
+            "broken_links": [],
+            "discovered_at": "2026-11-29T19:38:07Z"
+        },
+        {
+            "url": "http://mysite/contacts",
+            "depth": 2,
+            "http_status": 200,
+            "status": "ok",
+            "seo": {
+                "has_title": true,
+                "has_description": false,
+                "has_h1": false,
+                "title": "Contacts",
+                "description": ""
+            },
+            "assets": [
+                {
+                    "url": "http://mysite/common.css",
+                    "type": "style",
+                    "size_bytes": 516,
+                    "status_code": 200
+                },
+                {
+                    "url": "http://mysite/special.css",
+                    "type": "style",
+                    "size_bytes": 124,
+                    "status_code": 200
+                }
+            ],
+            "broken_links": [],
+            "discovered_at": "2026-11-29T19:38:07Z"
+        },
+        {
+            "url": "http://mysite/empty",
+            "depth": 3,
+            "http_status": 200,
+            "status": "ok",
+            "seo": {
+                "has_title": false,
+                "has_description": false,
+                "has_h1": false,
+                "title": "",
+                "description": ""
+            },
+            "assets": [],
+            "broken_links": [],
+            "discovered_at": "2026-11-29T19:38:07Z"
+        }
+    ]
+}
+```
 
 </details>
 
-## О Хекслете
+### Ограничение глубины обхода
 
-[Хекслет](https://ru.hexlet.io/) — школа программирования: авторские программы обучения с практикой, поддержкой наставников и реальными проектами, которые остаются в резюме. Этот репозиторий — один из таких проектов.
+```bash
+./bin/hexlet-go-crawler http://mysite/page --depth 1
+```
+
+<details>
+<summary>Вывод команды</summary>
+
+```json
+{
+    "root_url": "http://mysite/page",
+    "depth": 1,
+    "generated_at": "2026-11-29T19:51:01Z",
+    "pages": [
+        {
+            "url": "http://mysite/page",
+            "depth": 0,
+            "http_status": 200,
+            "status": "ok",
+            "seo": {
+                "has_title": true,
+                "has_description": true,
+                "has_h1": true,
+                "title": "Example page",
+                "description": "This is page description"
+            },
+            "assets": [
+                {
+                    "url": "http://mysite/logo.png",
+                    "type": "image",
+                    "size_bytes": 0,
+                    "status_code": 400
+                },
+                {
+                    "url": "http://mysite/script.js",
+                    "type": "script",
+                    "size_bytes": 3464,
+                    "status_code": 200
+                },
+                {
+                    "url": "http://mysite/common.css",
+                    "type": "style",
+                    "size_bytes": 516,
+                    "status_code": 200
+                },
+                {
+                    "url": "http://mysite/special.css",
+                    "type": "style",
+                    "size_bytes": 124,
+                    "status_code": 200
+                }
+            ],
+            "broken_links": [
+                {
+                    "url": "http://mysite/broken",
+                    "status_code": 400
+                }
+            ],
+            "discovered_at": "2026-11-29T19:51:01Z"
+        },
+        {
+            "url": "http://mysite/about",
+            "depth": 1,
+            "http_status": 200,
+            "status": "ok",
+            "seo": {
+                "has_title": false,
+                "has_description": false,
+                "has_h1": false,
+                "title": "",
+                "description": ""
+            },
+            "assets": [
+                {
+                    "url": "http://mysite/common.css",
+                    "type": "style",
+                    "size_bytes": 516,
+                    "status_code": 200
+                }
+            ],
+            "broken_links": [],
+            "discovered_at": "2026-11-29T19:51:01Z"
+        }
+    ]
+}
+```
+
+</details>
+
+### Проверка страницы без обхода вложенных ссылок
+
+```bash
+./bin/hexlet-go-crawler http://mysite/page --depth 0
+```
+
+<details>
+<summary>Вывод команды</summary>
+
+```json
+{
+    "root_url": "http://mysite/page",
+    "depth": 0,
+    "generated_at": "2026-11-29T19:51:12Z",
+    "pages": [
+        {
+            "url": "http://mysite/page",
+            "depth": 0,
+            "http_status": 200,
+            "status": "ok",
+            "seo": {
+                "has_title": true,
+                "has_description": true,
+                "has_h1": true,
+                "title": "Example page",
+                "description": "This is page description"
+            },
+            "assets": [],
+            "broken_links": [],
+            "discovered_at": "2026-11-29T19:51:12Z"
+        }
+    ]
+}
+```
+
+</details>
+
+### Обход с задержкой
+
+Задержка задается в формате `<amount><unit>` (например `100ms`, `20s`, `1m`)
+
+```bash
+./bin/hexlet-go-crawler http://mysite/page --delay 200ms
+```
+
+### Обход с заданным таймаутом
+
+Таймаут запроса задается в формате `<amount><unit>` (например `100ms`, `20s`, `1m`)
+```bash
+./bin/hexlet-go-crawler http://mysite/page --timeout 5s
+```
+
+### Обход с указанием RPS
+
+Заданный RPS будет конвертирован в задержку (`--delay`). Если указаны одновременно `--rps` и `--delay`, приоритет имеет `--rps`.
+```bash
+./bin/hexlet-go-crawler http://mysite/page --rps 10
+```
+
+### Количество повторных попыток
+
+```bash
+./bin/hexlet-go-crawler http://mysite/page --retries 3
+```
+
+### Обход с указанием количества воркеров
+
+```bash
+./bin/hexlet-go-crawler http://mysite/page --workers 2
+```
+
+## Особенности обхода
+В общем случае ссылка проверяется таким образом:
+- проверка HEAD-запросом работоспособности, если код ответа 429, перепроверка GET-запросом
+- загрузка GET-методом, если была выполнена перепроверка GET-запросом, ответ переиспользуется
+- анализ содержимого: для страниц проверка SEO и парсинг ссылок, для ресурсов - подсчет размера тела
+- вложенные ссылки добавляются в очередь обхода
+
+### Начальная страница
+Начальная страница не проверяется HEAD-запросом.
+
+### Анализ содержимого страниц
+Утилита анализирует не все страницы, только внутренние страницы с Content-Type документа.
+
+Документом считается HTML, RSS-лента и XML.
+
+Поддерживаемые Content-Type:
+- `text/html` - HTML
+-	`application/rss+xml` - RSS
+- `application/xml` - XML
+- `text/atom+xml` - Atom (аналог RSS)
+- `text/xml` - XML
+
+
+### Внешние ссылки
+Содержимое внешних страниц не проверяется, только проверка работоспособности.
+Внешние ресурсы игнорируются.
+
+При начальном адресе `http://domain.com`, ссылка `http://sub.domain.com` внешней.
+
+### Задержка на разных доменах
+Указанная задержка учитывается для каждого домена отдельно.
+
+Домены `domain.com` и считается `sub.domain.com` считаются разными.
+
+## Флаги
+
+| Флаг           | По умолчанию       | Описание                                            |
+| -------------- | ------------------ | --------------------------------------------------- |
+| `--depth`      | 10                 | Максимальная глубина обхода                         |
+| `--retries`    | 1                  | Количество повторных попыток при неуспешном запросе |
+| `--delay`      | 0s                 | Минимальная задержка между запросами                |
+| `--timeout`    | 15s                | Таймаут запроса                                     |
+| `--rps` | | RPS, количество запросов в секунду, переопределяет `--delay`
+| `--user-agent` | Go-http-client/1.1 | Значение заголовка User-Agent в запросе             |
+| `--workers`    | 4                  | Количество воркеров                    |
+| `--help`, `-h` |                    | Справка о команде                                   |
+
+## Отчет обхода
+Утилита выводит отчет в виде валидного JSON.
+
+Отчет включает в себя страницы, страница включает в себя найденные на ней ресурсы и нерабочие ссылки.
+
+### Отчет
+- `root_url` - начальный адрес обхода
+- `depth` - заданная глубина обхода
+- `generated_at` - время формирования отчета, UTC в формате ISO 8601 (RFC 3339)
+- `pages` - страницы, полученные за время обхода
+
+### Страница
+- `url` - адрес страницы
+- `depth` - глубина страницы
+- `http_status` - код ответа страницы
+- `status` - статус ответа: при нормальном завершении запроса - текстовая часть статуса ответа (`"ok"`, `"not found"`), при ошибке - `"error"`
+- `error` - ошибка при запросе к странице; только для корневой страницы (depth=0), иначе попадает в `broken_links`
+- `seo` - результат проверки требований SEO
+- `assets` - ресурсы страницы: картинки, скрипты, стили
+- `broken_links` - нерабочие ссылки
+- `discovered_at` - время обнаружения страницы, UTC в формате ISO 8601 (RFC 3339)
+
+### Ресурс
+- `url` - адрес ресурса
+- `type` - тип ресурса: `"script"`, `"style"`, `"image"`, `"other"`
+- `size_bytes` - размер ресурса в байтах: вычисляется по Content-Type или размеру тела ответа
+- `status_code` - код ответа
+- `error` - ошибка при запросе к ресурсу
+
+### Нерабочая ссылка
+Ссылка, запрос к которой завершился неуспешно. В данный список попадают только ссылки на страницы, нерабочие ссылки на ресурсы попадают в `assets`
+
+- `url` - адрес ссылки
+- `status_code` - код ответа
+- `error` - ошибка при запросе
