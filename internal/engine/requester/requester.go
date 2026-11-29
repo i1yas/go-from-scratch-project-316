@@ -18,7 +18,7 @@ type Requester struct {
 	client    *http.Client
 	clock     func() time.Time
 
-	lastRequestTime *time.Time
+	lastRequestTime map[string]time.Time
 	mu              *sync.Mutex
 }
 
@@ -44,7 +44,8 @@ func NewRequester(opts Options) *Requester {
 		client:    client,
 		clock:     opts.Clock,
 
-		mu: &sync.Mutex{},
+		lastRequestTime: map[string]time.Time{},
+		mu:              &sync.Mutex{},
 	}
 }
 
@@ -75,9 +76,9 @@ func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, er
 	retiresLeft := r.retries
 
 	for {
-		r.waitRequestDelay(ctx)
+		r.waitRequestDelay(ctx, request)
 
-		r.recordRequestTime()
+		r.recordRequestTime(request)
 
 		resp, err := r.client.Do(request.httpReq)
 		if errors.Is(err, context.Canceled) {
@@ -98,17 +99,17 @@ func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, er
 	}
 }
 
-func (r *Requester) waitRequestDelay(ctx context.Context) {
+func (r *Requester) waitRequestDelay(ctx context.Context, req Request) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	lastRequestTime := r.lastRequestTime
+	lastRequestTime, ok := r.lastRequestTime[req.httpReq.Host]
 
-	if lastRequestTime == nil {
+	if !ok {
 		return
 	}
 
-	sinceLastReq := r.clock().Sub(*lastRequestTime)
+	sinceLastReq := r.clock().Sub(lastRequestTime)
 	delay := r.delay - sinceLastReq
 
 	if delay <= 0 {
@@ -123,11 +124,11 @@ func (r *Requester) waitRequestDelay(ctx context.Context) {
 	}
 }
 
-func (r *Requester) recordRequestTime() {
+func (r *Requester) recordRequestTime(req Request) {
 	t := r.clock()
 
 	r.mu.Lock()
-	r.lastRequestTime = &t
+	r.lastRequestTime[req.httpReq.Host] = t
 	r.mu.Unlock()
 }
 
