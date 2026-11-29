@@ -1,5 +1,6 @@
 # Парсер сайтов (Go)
 
+[![Linter and tests](https://github.com/i1yas/go-from-scratch-project-316/actions/workflows/ci.yml/badge.svg)](https://github.com/i1yas/go-from-scratch-project-316/actions/workflows/ci.yml)
 [![hexlet-check](https://github.com/i1yas/go-from-scratch-project-316/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/i1yas/go-from-scratch-project-316/actions)
 
 Утилита для обхода и анализа сайтов
