@@ -2,6 +2,7 @@ package formatter
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -28,6 +29,10 @@ type PageReport struct {
 	Assets       []Asset      `json:"assets"`
 	BrokenLinks  []BrokenLink `json:"broken_links"`
 	DiscoveredAt string       `json:"discovered_at"`
+}
+
+func (p PageReport) sortKey() string {
+	return fmt.Sprintf("%d%s", p.Depth, p.URL)
 }
 
 // PageSEO contains formatted page seo
@@ -174,7 +179,7 @@ func formatTime(t time.Time) string {
 }
 
 func comparePages(a, b PageReport) int {
-	return strings.Compare(a.URL, b.URL)
+	return strings.Compare(a.sortKey(), b.sortKey())
 }
 
 func compareAssets(a, b Asset) int {
