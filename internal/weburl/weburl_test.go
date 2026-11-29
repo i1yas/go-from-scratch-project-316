@@ -44,6 +44,11 @@ func TestParse(t *testing.T) {
 			want:  "http://example.com",
 		},
 		{
+			name:  "unicode in domain conveted to punycode",
+			input: "http://пример.рф/page",
+			want:  "http://xn--e1afmkfd.xn--p1ai/page",
+		},
+		{
 			name:  "root trailing slashes omited",
 			input: "http://example.com///",
 			want:  "http://example.com",
@@ -67,6 +72,11 @@ func TestParse(t *testing.T) {
 			name:  "invalid url with unsupported protocol",
 			input: "ws://example.com",
 			err:   ErrUnsupportedProtocol,
+		},
+		{
+			name:  "failed to convert domain to ASCII",
+			input: "http://" + string([]byte{255, 255, 255}),
+			err:   ErrFailedToConvertDomainToASCII,
 		},
 	}
 

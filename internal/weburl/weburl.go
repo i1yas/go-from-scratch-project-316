@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"golang.org/x/net/idna"
 )
 
 var (
-	ErrFailedToParse       = errors.New("failed to parse")
-	ErrFailedToNormazlie   = errors.New("failed to normalize")
-	ErrUnsupportedProtocol = errors.New("unsupported protocol")
+	ErrFailedToParse                = errors.New("failed to parse")
+	ErrFailedToConvertDomainToASCII = errors.New("failed to convert domain to ASCII")
+	ErrUnsupportedProtocol          = errors.New("unsupported protocol")
 )
 
 // Parse parses, validates and noramlizes raw URL
@@ -40,6 +42,14 @@ func FromURL(u *url.URL) (*url.URL, error) {
 	return result, nil
 }
 
+var idnaProfile = idna.New(
+	// NOTE: convert alternative unicode characters, reject unsupported characters (UTS #46, IETF/STD 3)
+	idna.MapForLookup(),
+	idna.Transitional(false),
+	// NOTE: validate bidirectional scripts, applied to text that contains characters from right-to-left scripts
+	idna.BidiRule(),
+)
+
 func normalizeURL(u *url.URL) error {
 	u.Host = strings.ToLower(u.Host)
 
@@ -47,6 +57,18 @@ func normalizeURL(u *url.URL) error {
 
 	u.Fragment = ""
 	u.RawFragment = ""
+
+	hostname, err := idnaProfile.ToASCII(u.Hostname())
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrFailedToConvertDomainToASCII, err)
+	}
+
+	host := hostname
+	if u.Port() != "" {
+		host += ":" + u.Port()
+	}
+
+	u.Host = host
 
 	return nil
 }
