@@ -25,4 +25,4 @@ coverage-html: test
 clean:
 	rm -rf ./bin coverage.out
 
-.PHONY: build lint lint-fix format test coverage coverage-html benchmark clean
+.PHONY: build lint lint-fix format test coverage coverage-html clean
