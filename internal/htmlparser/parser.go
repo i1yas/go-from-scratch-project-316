@@ -84,39 +84,15 @@ func parseURL(rawLink string, docURL *url.URL) (*url.URL, bool) {
 		parsedURL.Scheme = docURL.Scheme
 	}
 
-	if parsedURL.Host == "" && parsedURL.Path == "" {
+	if parsedURL.Host == "" && parsedURL.Path == "" && parsedURL.RawQuery == "" {
 		return nil, false
 	}
 
 	if parsedURL.Scheme == "" && parsedURL.Host == "" {
-		path, ok := joinPath(docURL.Path, parsedURL.Path)
-		if !ok {
-			return nil, false
-		}
-
-		parsedURL.Scheme = docURL.Scheme
-		parsedURL.Host = docURL.Host
-		parsedURL.Path = path
+		parsedURL = docURL.ResolveReference(parsedURL)
 	}
 
 	return parsedURL, true
-}
-
-func joinPath(docPath, linkPath string) (string, bool) {
-	if strings.HasPrefix(linkPath, "/") {
-		return linkPath, true
-	}
-
-	if !strings.HasPrefix(linkPath, ".") {
-		linkPath = "../" + linkPath
-	}
-
-	path, err := url.JoinPath(docPath, linkPath)
-	if err != nil {
-		return "", false
-	}
-
-	return path, true
 }
 
 func extractRawLinkFromNode(node *html.Node) (string, LinkSource, bool) {

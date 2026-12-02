@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,7 +34,15 @@ func TestExtractLinks_PageWithLinks(t *testing.T) {
 		},
 		{
 			Source: LinkSourceAnchor,
-			URL:    testURL(t, "http://test.com/nested/page/relative-with-dot"),
+			URL:    testURL(t, "http://test.com/nested/page?param=value"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://test.com/nested/relative-with-dot"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://test.com/nested/relative-with-dot?param=value"),
 		},
 		{
 			Source: LinkSourceAnchor,
@@ -43,7 +50,15 @@ func TestExtractLinks_PageWithLinks(t *testing.T) {
 		},
 		{
 			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://test.com/nested/relative-no-dot?param=value"),
+		},
+		{
+			Source: LinkSourceAnchor,
 			URL:    testURL(t, "http://test.com/relative-5-dir-up"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://test.com/relative-5-dir-up?param=value"),
 		},
 		{
 			Source: LinkSourceAnchor,
@@ -74,8 +89,6 @@ func TestExtractLinks_PageWithLinks(t *testing.T) {
 			URL:    testURL(t, "http://test.com/script.js"),
 		},
 	}
-
-	fmt.Printf("DEBUG: %+v\n", gotLinks)
 
 	requireLinksMatch(t, wantLinks, gotLinks)
 }
@@ -134,21 +147,29 @@ func testURL(t *testing.T, rawURL string) *url.URL {
 }
 
 func requireLinksMatch(t *testing.T, wantLinks, gotLinks []Link) {
-	slices.SortFunc(wantLinks, compareLinks)
-	slices.SortFunc(gotLinks, compareLinks)
+	require.Equal(t, len(wantLinks), len(gotLinks), "links amount")
 
-	for i := range wantLinks {
-		wantLink := wantLinks[i]
-		gotLink := gotLinks[i]
+	for _, wantLink := range wantLinks {
+		ok := slices.ContainsFunc(gotLinks, func(l Link) bool {
+			return l.URL.String() == wantLink.URL.String() && l.Source == wantLink.Source
+		})
 
-		assert.Equal(t, wantLink.Source, gotLink.Source, wantLink.URL.String())
-		require.Equal(t, wantLink.URL.String(), gotLink.URL.String())
+		if !ok {
+			t.Errorf("link not found: '%s' (%s)", wantLink.URL.String(), wantLink.Source)
+		}
+	}
+
+	if t.Failed() {
+		t.Logf("got links:\n%s", printLinks(gotLinks))
 	}
 }
 
-func compareLinks(l1, l2 Link) int {
-	a := l1.URL.String() + string(l1.Source)
-	b := l2.URL.String() + string(l2.Source)
+func printLinks(links []Link) string {
+	var sb strings.Builder
 
-	return strings.Compare(a, b)
+	for _, l := range links {
+		fmt.Fprintf(&sb, "- '%s' (%s)\n", l.URL.String(), l.Source)
+	}
+
+	return sb.String()
 }
