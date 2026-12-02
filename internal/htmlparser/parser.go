@@ -89,7 +89,7 @@ func parseURL(rawLink string, docURL *url.URL) (*url.URL, bool) {
 	}
 
 	if parsedURL.Scheme == "" && parsedURL.Host == "" {
-		path, ok := joinPath(parsedURL, docURL)
+		path, ok := joinPath(docURL.Path, parsedURL.Path)
 		if !ok {
 			return nil, false
 		}
@@ -102,12 +102,16 @@ func parseURL(rawLink string, docURL *url.URL) (*url.URL, bool) {
 	return parsedURL, true
 }
 
-func joinPath(link, docURL *url.URL) (string, bool) {
-	if strings.HasPrefix(link.Path, "/") {
-		return link.Path, true
+func joinPath(docPath, linkPath string) (string, bool) {
+	if strings.HasPrefix(linkPath, "/") {
+		return linkPath, true
 	}
 
-	path, err := url.JoinPath(docURL.Path, link.Path)
+	if !strings.HasPrefix(linkPath, ".") {
+		linkPath = "../" + linkPath
+	}
+
+	path, err := url.JoinPath(docPath, linkPath)
 	if err != nil {
 		return "", false
 	}

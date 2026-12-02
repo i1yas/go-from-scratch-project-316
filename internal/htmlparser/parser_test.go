@@ -2,6 +2,7 @@ package htmlparser
 
 import (
 	"bytes"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -34,11 +35,11 @@ func TestExtractLinks_PageWithLinks(t *testing.T) {
 		},
 		{
 			Source: LinkSourceAnchor,
-			URL:    testURL(t, "http://test.com/inner-page/relative-with-dot"),
+			URL:    testURL(t, "http://test.com/nested/page/relative-with-dot"),
 		},
 		{
 			Source: LinkSourceAnchor,
-			URL:    testURL(t, "http://test.com/inner-page/relative-no-dot"),
+			URL:    testURL(t, "http://test.com/nested/relative-no-dot"),
 		},
 		{
 			Source: LinkSourceAnchor,
@@ -73,6 +74,8 @@ func TestExtractLinks_PageWithLinks(t *testing.T) {
 			URL:    testURL(t, "http://test.com/script.js"),
 		},
 	}
+
+	fmt.Printf("DEBUG: %+v\n", gotLinks)
 
 	requireLinksMatch(t, wantLinks, gotLinks)
 }
@@ -115,7 +118,7 @@ func loadFixture(t *testing.T, name string) []byte {
 func docURL(t *testing.T) *url.URL {
 	t.Helper()
 
-	u, err := url.Parse("http://test.com/inner-page")
+	u, err := url.Parse("http://test.com/nested/page")
 	require.NoError(t, err)
 
 	return u
