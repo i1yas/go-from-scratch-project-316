@@ -156,6 +156,14 @@ func (e *Engine) processResults(results []result) []link {
 		case *assetResult:
 			e.assets[v.key()] = v
 			e.visitedLinks[v.key()] = true
+
+			if v.err != nil || v.statusCode >= 400 {
+				e.brokenLinks[v.key()] = &BrokenLink{
+					URL:        v.url,
+					StatusCode: v.statusCode,
+					Error:      v.err,
+				}
+			}
 		default:
 			break
 		}
@@ -228,6 +236,17 @@ func (e *Engine) attachBrokenLinksToPages() {
 
 		for _, parentPage := range parentPages {
 			parentPage.brokenLinks[childPageURL] = bl
+		}
+	}
+
+	for assetURL, pagesWithAsset := range e.assetToParentsMapper {
+		bl, isBroken := e.brokenLinks[assetURL]
+		if !isBroken {
+			continue
+		}
+
+		for _, p := range pagesWithAsset {
+			p.brokenLinks[assetURL] = bl
 		}
 	}
 }

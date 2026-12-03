@@ -24,6 +24,10 @@
                 {
                     "url":         "[[BASE_URL]]/about",
                     "status_code": 500
+                },
+                {
+                    "url": "[[BASE_URL]]/main.js",
+                    "status_code": 404
                 }
             ]
         }

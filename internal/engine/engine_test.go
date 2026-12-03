@@ -448,6 +448,10 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 									URL:        testURL(t, "http://test.com/nested"),
 									StatusCode: tc.headStatus,
 								},
+								"http://test.com/image.png": {
+									URL:        testURL(t, "http://test.com/image.png"),
+									StatusCode: tc.headStatus,
+								},
 							},
 						},
 					},
@@ -656,6 +660,10 @@ func TestEngineAnalyze_LimitDepth(t *testing.T) {
 				BrokenLinks: map[string]*BrokenLink{
 					"http://test.com/broken": {
 						URL:        testURL(t, "http://test.com/broken"),
+						StatusCode: 404,
+					},
+					"http://test.com/common.js": {
+						URL:        testURL(t, "http://test.com/common.js"),
 						StatusCode: 404,
 					},
 				},
@@ -1316,6 +1324,16 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 						Type:       AssetTypeImage,
 						StatusCode: 404,
 						SizeBytes:  0,
+					},
+				},
+				BrokenLinks: map[string]*BrokenLink{
+					"http://test.com/script.js": {
+						URL:   testURL(t, "http://test.com/script.js"),
+						Error: io.EOF,
+					},
+					"http://test.com/image-3.png": {
+						URL:        testURL(t, "http://test.com/image-3.png"),
+						StatusCode: 404,
 					},
 				},
 			},
