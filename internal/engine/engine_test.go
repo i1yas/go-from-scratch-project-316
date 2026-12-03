@@ -1248,11 +1248,21 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 	`)
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-		"/":            {Status: 200, Body: pageContent, ContentType: "text/html"},
-		"/nested":      {Status: 200, Body: nestedPageContent, ContentType: "text/html"},
-		"/style.css":   {Status: 200},
-		"/script.js":   {Fn: tu.HijackAndCloseHandler(t)},
-		"/image-1.png": {Status: 200, Body: make([]byte, 121), OmitContentLength: true},
+		"/":          {Status: 200, Body: pageContent, ContentType: "text/html"},
+		"/nested":    {Status: 200, Body: nestedPageContent, ContentType: "text/html"},
+		"/style.css": {Status: 200},
+		"/script.js": {Fn: tu.HijackAndCloseHandler(t)},
+		"/image-1.png": {Fn: func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "HEAD" {
+				w.WriteHeader(405)
+				return
+			}
+
+			w.WriteHeader(200)
+
+			_, err := w.Write(make([]byte, 121))
+			require.NoError(t, err)
+		}},
 		"/image-2.png": {Status: 200, ContentLength: 121},
 	}, map[string]tu.TestServerRoute{
 		"/analytics.js": {Status: 200, ContentLength: 456},
@@ -1341,7 +1351,7 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/image-1.png"))
 
 	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/image-2.png"))
-	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/image-2.png"))
+	assert.Equal(t, 0, server.CallsCountToRoute("GET", "/image-2.png"))
 
 	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/image-3.png"))
 	assert.Equal(t, 0, server.CallsCountToRoute("GET", "/image-3.png"))

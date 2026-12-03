@@ -424,6 +424,14 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (result, error) {
 		return asset, nil
 	}
 
+	sizeBytes, sizeErr := responseBodySize(resp)
+	if sizeErr == nil && sizeBytes > 0 {
+		asset.statusCode = resp.StatusCode
+		asset.sizeBytes = sizeBytes
+
+		return asset, nil
+	}
+
 	resp, reqErr = e.loadURL(ctx, l.url, resp)
 	if errors.Is(reqErr, context.Canceled) {
 		return nil, reqErr
