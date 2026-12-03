@@ -1,6 +1,11 @@
 package engine
 
-import "github.com/PuerkitoBio/goquery"
+import (
+	"strings"
+	"unicode"
+
+	"github.com/PuerkitoBio/goquery"
+)
 
 // PageSEO contains page's SEO report
 type PageSEO struct {
@@ -25,22 +30,22 @@ func analyzeSEO(doc *goquery.Document, docType documentType) PageSEO {
 func analyzeSEOFromHTML(doc *goquery.Document) PageSEO {
 	seo := PageSEO{}
 
-	title := doc.
-		Find("html > head > title").
-		First().
-		Text()
-	if title != "" {
-		seo.HasTitle = true
-		seo.Title = title
-	}
+	titleSel := doc.
+		Find("html > head > title")
 
-	desc, ok := doc.
-		Find(`html > head > meta[name="description"]`).
-		First().
+	seo.HasTitle = titleSel.Length() > 0
+
+	seo.Title = trimSpaceSymbols(titleSel.First().Text())
+
+	descSel := doc.
+		Find(`html > head > meta[name="description"]`)
+
+	seo.HasDescription = descSel.Length() > 0
+
+	desc, ok := descSel.
 		Attr("content")
 	if ok {
-		seo.HasDescription = true
-		seo.Description = desc
+		seo.Description = trimSpaceSymbols(desc)
 	}
 
 	seo.HasH1 = doc.Find(`h1`).Length() > 0
@@ -51,14 +56,16 @@ func analyzeSEOFromHTML(doc *goquery.Document) PageSEO {
 func analyzeSEOFromRSS(doc *goquery.Document) PageSEO {
 	seo := PageSEO{}
 
-	title := doc.
-		Find("title").
-		First().
-		Text()
-	if title != "" {
-		seo.HasTitle = true
-		seo.Title = title
-	}
+	titleSel := doc.Find("title")
+
+	seo.HasTitle = titleSel.Length() > 0
+	seo.Title = trimSpaceSymbols(titleSel.First().Text())
 
 	return seo
+}
+
+func trimSpaceSymbols(content string) string {
+	return strings.TrimFunc(content, func(r rune) bool {
+		return unicode.IsSpace(r)
+	})
 }
