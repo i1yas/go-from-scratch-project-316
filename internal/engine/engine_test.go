@@ -503,6 +503,99 @@ func TestEngineAnalyze_RestrictDepth(t *testing.T) {
 	require.Equal(t, 1, len(got.Pages), "page count")
 }
 
+func TestEngineAnalyze_LimitDepth(t *testing.T) {
+	rootPageContent := []byte(`
+	<html>
+	<body>
+		<a href="/nested">Nested</a>
+		<a href="/broken">Broken</a>
+		
+		<img src="/logo.png">
+		<img src="/photo.jpg">
+		
+		<script src="/common.js"></script>
+	</body>
+	</html>
+	`)
+
+	nestedPageContent := []byte(`
+	<html>
+	<body>
+		<a href="/another-page">Another page</a>	
+		<a href="/broken">Broken</a>
+
+		<img src="/logo.png">
+
+		<script src="/common.js"></script>
+	</body>
+	</html>
+	`)
+
+	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+		"/":             {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+		"/nested":       {Status: 200, Body: nestedPageContent, ContentType: "text/html"},
+		"/another-page": {Status: 200, ContentType: "text/html"},
+		"/logo.png":     {Status: 200, Body: make([]byte, 121)},
+		"/photo.jpg":    {Status: 200, Body: make([]byte, 456)},
+	}, nil)
+
+	e, err := New(Options{
+		URL:        "http://test.com",
+		Depth:      1,
+		HTTPClient: server.Client,
+	})
+	require.NoError(t, err)
+
+	got, err := e.Analyze(t.Context())
+	require.NoError(t, err)
+
+	want := Report{
+		RootURL: testURL(t, "http://test.com"),
+		Depth:   1,
+		Pages: []PageReport{
+			{
+				URL:        testURL(t, "http://test.com"),
+				Depth:      0,
+				HTTPStatus: 200,
+				Status:     "ok",
+				Assets: map[string]*Asset{
+					"http://test.com/logo.png": {
+						URL:        testURL(t, "http://test.com/logo.png"),
+						Type:       AssetTypeImage,
+						StatusCode: 200,
+						SizeBytes:  121,
+					},
+					"http://test.com/photo.jpg": {
+						URL:        testURL(t, "http://test.com/photo.jpg"),
+						Type:       AssetTypeImage,
+						StatusCode: 200,
+						SizeBytes:  456,
+					},
+					"http://test.com/common.js": {
+						URL:        testURL(t, "http://test.com/common.js"),
+						Type:       AssetTypeScript,
+						StatusCode: 404,
+					},
+				},
+				BrokenLinks: map[string]*BrokenLink{
+					"http://test.com/broken": {
+						URL:        testURL(t, "http://test.com/broken"),
+						StatusCode: 404,
+					},
+				},
+			},
+			{
+				URL:        testURL(t, "http://test.com/nested"),
+				Depth:      1,
+				HTTPStatus: 200,
+				Status:     "ok",
+			},
+		},
+	}
+
+	requireReportMatches(t, want, got)
+}
+
 func TestEngineAnalyze_RecordPageMinDepth(t *testing.T) {
 	rootPageContent := generatePageWithLinks([]string{"/a", "/b", "/c"})
 	aPageContent := generatePageWithLinks([]string{"/c", "/d"})
@@ -1094,14 +1187,14 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 
 	e, err := New(Options{
 		URL:        rootURL.String(),
-		Depth:      1,
+		Depth:      2,
 		HTTPClient: server.Client,
 	})
 	require.NoError(t, err)
 
 	want := Report{
 		RootURL: rootURL,
-		Depth:   1,
+		Depth:   2,
 		Pages: []PageReport{
 			{
 				URL:        rootURL,
