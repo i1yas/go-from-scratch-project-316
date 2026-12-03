@@ -308,52 +308,56 @@ func TestEningeAnalyze_RootURLFailed(t *testing.T) {
 }
 
 func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
-	rootPageContent := []byte(`
-	<body>
-		<a href="/nested">Nested</a>
-		<img src="/image.png">
-	</body>
-	`)
+	cases := []struct {
+		name       string
+		headStatus int
+		noSwitch   bool
+	}{
+		{
+			name:       "switch on 400",
+			headStatus: 400,
+		},
+		{
+			name:       "switch on 401",
+			headStatus: 401,
+		},
+		{
+			name:       "switch on 403",
+			headStatus: 403,
+		},
+		{
+			name:       "switch on 405",
+			headStatus: 405,
+		},
+		{
+			name:       "switch on 501",
+			headStatus: 501,
+		},
+		{
+			name:       "no switch on 402",
+			headStatus: 402,
+			noSwitch:   true,
+		},
+		{
+			name:       "no switch on 500",
+			headStatus: 402,
+			noSwitch:   true,
+		},
+		{
+			name:       "no switch on 503",
+			headStatus: 503,
+			noSwitch:   true,
+		},
+		{
+			name:       "no switch on 504",
+			headStatus: 504,
+			noSwitch:   true,
+		},
+	}
 
 	nestedPageContent := loadFixture(t, "page-without-links.html")
 
-	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-		"/": {Status: 200, Body: rootPageContent, ContentType: "text/html"},
-		"/nested": {Fn: func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == "HEAD" {
-				w.WriteHeader(http.StatusMethodNotAllowed)
-				return
-			}
-
-			w.Header().Set("Content-Type", "text/html")
-
-			_, err := w.Write(nestedPageContent)
-			require.NoError(t, err)
-		}},
-		"/image.png": {Fn: func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == "HEAD" {
-				w.WriteHeader(http.StatusMethodNotAllowed)
-				return
-			}
-
-			w.WriteHeader(http.StatusOK)
-
-			_, err := w.Write(make([]byte, 121))
-			require.NoError(t, err)
-		}},
-	}, nil)
-
-	e, err := New(Options{
-		URL:        "http://test.com",
-		Depth:      1,
-		HTTPClient: server.Client,
-	})
-	require.NoError(t, err)
-
-	got, err := e.Analyze(t.Context())
-	require.NoError(t, err)
-
-	want := Report{
+	wantReportOnSwitch := Report{
 		RootURL: testURL(t, "http://test.com"),
 		Depth:   1,
 		Pages: []PageReport{
@@ -384,16 +388,88 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 		},
 	}
 
-	requireReportMatches(t, want, got)
+	handlerWithHeadStatus := func(headStatus int, body []byte, contentType string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "HEAD" {
+				w.WriteHeader(headStatus)
+				return
+			}
 
-	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
-	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/"))
+			w.Header().Set("Content-Type", contentType)
+			_, err := w.Write(body)
+			require.NoError(t, err)
+		}
+	}
 
-	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/nested"))
-	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/nested"), "should make only 1 request to GET /nested")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rootPageContent := []byte(`
+			<body>
+				<a href="/nested">Nested</a>
+				<img src="/image.png">
+			</body>
+			`)
 
-	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/image.png"))
-	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/image.png"))
+			server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+				"/":          {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+				"/nested":    {Fn: handlerWithHeadStatus(tc.headStatus, nestedPageContent, "text/html")},
+				"/image.png": {Fn: handlerWithHeadStatus(tc.headStatus, make([]byte, 121), "image/png")},
+			}, nil)
+
+			e, err := New(Options{
+				URL:        "http://test.com",
+				Depth:      1,
+				HTTPClient: server.Client,
+			})
+			require.NoError(t, err)
+
+			got, err := e.Analyze(t.Context())
+			require.NoError(t, err)
+
+			if tc.noSwitch {
+				wantReportNoSwitch := Report{
+					RootURL: testURL(t, "http://test.com"),
+					Depth:   1,
+					Pages: []PageReport{
+						{
+							URL:        testURL(t, "http://test.com"),
+							Depth:      0,
+							HTTPStatus: 200,
+							Status:     "ok",
+							Assets: map[string]*Asset{
+								"http://test.com/image.png": {
+									Type:       AssetTypeImage,
+									URL:        testURL(t, "http://test.com/image.png"),
+									StatusCode: tc.headStatus,
+								},
+							},
+							BrokenLinks: map[string]*BrokenLink{
+								"http://test.com/nested": {
+									URL:        testURL(t, "http://test.com/nested"),
+									StatusCode: tc.headStatus,
+								},
+							},
+						},
+					},
+				}
+
+				requireReportMatches(t, wantReportNoSwitch, got)
+
+				return
+			}
+
+			requireReportMatches(t, wantReportOnSwitch, got)
+
+			assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
+			assert.Equal(t, 1, server.CallsCountToRoute("GET", "/"))
+
+			assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/nested"))
+			assert.Equal(t, 1, server.CallsCountToRoute("GET", "/nested"), "should make only 1 request to GET /nested")
+
+			assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/image.png"))
+			assert.Equal(t, 1, server.CallsCountToRoute("GET", "/image.png"))
+		})
+	}
 }
 
 func TestEngineAnalyze_PagesFetchedOnce(t *testing.T) {
