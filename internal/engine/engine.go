@@ -413,10 +413,6 @@ func (e *Engine) analyzePageError(page *pageResult, resp *http.Response, reqErr 
 }
 
 func (e *Engine) analyzeAsset(ctx context.Context, l link) (result, error) {
-	if e.isExternalURL(l.url) {
-		return &omitedResult{}, nil
-	}
-
 	asset := &assetResult{
 		url:    l.url,
 		typ:    assetTypeFromLink(l),

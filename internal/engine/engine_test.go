@@ -1325,6 +1325,17 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 						StatusCode: 404,
 						SizeBytes:  0,
 					},
+					"https://external-service.io/analytics.js": {
+						URL:        testURL(t, "https://external-service.io/analytics.js"),
+						Type:       AssetTypeScript,
+						StatusCode: 200,
+						SizeBytes:  456,
+					},
+					"https://external-service.io/broken.js": {
+						URL:        testURL(t, "https://external-service.io/broken.js"),
+						Type:       AssetTypeScript,
+						StatusCode: 500,
+					},
 				},
 				BrokenLinks: map[string]*BrokenLink{
 					"http://test.com/script.js": {
@@ -1334,6 +1345,10 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 					"http://test.com/image-3.png": {
 						URL:        testURL(t, "http://test.com/image-3.png"),
 						StatusCode: 404,
+					},
+					"https://external-service.io/broken.js": {
+						URL:        testURL(t, "https://external-service.io/broken.js"),
+						StatusCode: 500,
 					},
 				},
 			},
@@ -1374,10 +1389,10 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/image-3.png"))
 	assert.Equal(t, 0, server.CallsCountToRoute("GET", "/image-3.png"))
 
-	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "external-service.io/analytics.js"))
+	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "external-service.io/analytics.js"))
 	assert.Equal(t, 0, server.CallsCountToRoute("GET", "external-service.io/analytics.js"))
 
-	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "external-service.io/broken.js"))
+	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "external-service.io/broken.js"))
 	assert.Equal(t, 0, server.CallsCountToRoute("GET", "external-service.io/broken.js"))
 }
 
