@@ -77,9 +77,9 @@ func requireAssetsMatch(t *testing.T, want, got map[string]*Asset) {
 
 	require.Equal(t, len(want), len(got), "amount of assets")
 
-	for key := range want {
-		wantAsset := want[key]
-		gotAsset := got[key]
+	for key, wantAsset := range want {
+		gotAsset, ok := got[key]
+		require.Truef(t, ok, "asset '%s' not found", wantAsset.URL.String())
 
 		assert.Equal(t, wantAsset.Type, gotAsset.Type, "asset type")
 		assert.Equal(t, wantAsset.StatusCode, gotAsset.StatusCode, "status")
