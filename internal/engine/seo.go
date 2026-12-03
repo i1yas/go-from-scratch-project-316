@@ -20,8 +20,8 @@ func analyzeSEO(doc *goquery.Document, docType documentType) PageSEO {
 	switch docType {
 	case documentTypeHTML:
 		return analyzeSEOFromHTML(doc)
-	case documentTypeRSS:
-		return analyzeSEOFromRSS(doc)
+	case documentTypeRSS, documentTypeXML:
+		return analyzeSEOFromXML(doc)
 	default:
 		return PageSEO{}
 	}
@@ -53,7 +53,7 @@ func analyzeSEOFromHTML(doc *goquery.Document) PageSEO {
 	return seo
 }
 
-func analyzeSEOFromRSS(doc *goquery.Document) PageSEO {
+func analyzeSEOFromXML(doc *goquery.Document) PageSEO {
 	seo := PageSEO{}
 
 	titleSel := doc.Find("title")

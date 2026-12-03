@@ -26,12 +26,12 @@ func TestDocumentTypeFromContentType(t *testing.T) {
 		{
 			name:        "application.xml is rss",
 			contentType: "application/xml",
-			want:        documentTypeRSS,
+			want:        documentTypeXML,
 		},
 		{
 			name:        "text.xml is rss",
 			contentType: "text/xml",
-			want:        documentTypeRSS,
+			want:        documentTypeXML,
 		},
 		{
 			name:        "html type with charset",

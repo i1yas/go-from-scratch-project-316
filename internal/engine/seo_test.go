@@ -242,7 +242,7 @@ func TestAnalyzeSEO(t *testing.T) {
 		},
 		{
 			name:    "xml document has title",
-			docType: documentTypeRSS,
+			docType: documentTypeXML,
 			input: `
 			<?xml version="1.0" encoding="UTF-8"?>
 			<title>
@@ -259,7 +259,7 @@ func TestAnalyzeSEO(t *testing.T) {
 		},
 		{
 			name:    "xml document has empty title",
-			docType: documentTypeRSS,
+			docType: documentTypeXML,
 			input: `
 			<?xml version="1.0" encoding="UTF-8"?>
 			<title>
@@ -275,7 +275,7 @@ func TestAnalyzeSEO(t *testing.T) {
 		},
 		{
 			name:    "xml document has multiple titles",
-			docType: documentTypeRSS,
+			docType: documentTypeXML,
 			input: `
 			<?xml version="1.0" encoding="UTF-8"?>
 			<title>Title 1</title>
@@ -291,7 +291,7 @@ func TestAnalyzeSEO(t *testing.T) {
 		},
 		{
 			name:    "xml document missing title",
-			docType: documentTypeRSS,
+			docType: documentTypeXML,
 			input: `
 			<?xml version="1.0" encoding="UTF-8"?>
 			`,
