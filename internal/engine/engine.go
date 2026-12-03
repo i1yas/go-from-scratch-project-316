@@ -342,6 +342,14 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 		return p, nil
 	}
 
+	redirectResp := e.externalRedirect(resp)
+	if redirectResp != nil {
+		p.status = statusText(redirectResp.Status)
+		p.statusCode = redirectResp.StatusCode
+
+		return p, nil
+	}
+
 	p.status = statusText(resp.Status)
 	p.statusCode = resp.StatusCode
 
@@ -540,6 +548,20 @@ func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResp *http.Respon
 	}
 
 	return e.reqstr.Do(ctx, req)
+}
+
+func (e *Engine) externalRedirect(resp *http.Response) *http.Response {
+	rdResp := lastRedirect(resp)
+
+	if rdResp != nil {
+		rdLocation, err := rdResp.Location()
+
+		if err == nil && e.isExternalURL(rdLocation) {
+			return rdResp
+		}
+	}
+
+	return nil
 }
 
 func (e *Engine) isInternalURL(u *url.URL) bool {
