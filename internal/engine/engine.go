@@ -101,19 +101,13 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 
 	e.visitedLinks[e.rootURL.String()] = true
 
-	depth := 0
 	for len(links) > 0 {
-		if depth > e.depth {
-			break
-		}
-
 		results, err := e.processLinksBatch(ctx, links)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			return err
 		}
 
 		links = e.processResults(results)
-		depth++
 	}
 
 	e.attachAssetsToPages()
@@ -352,6 +346,10 @@ func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) (resu
 	}
 
 	page.seo = analyzeSEO(doc, docType)
+
+	if page.depth == e.depth {
+		return page, nil
+	}
 
 	links := htmlparser.ExtractLinks(doc, page.url)
 
