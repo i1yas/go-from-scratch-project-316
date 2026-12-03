@@ -139,12 +139,25 @@ type Request struct {
 	httpReq   *http.Request
 }
 
+var switchMethodOnStatusMapper = map[int]struct{}{
+	400: {},
+	401: {},
+	403: {},
+	405: {},
+	501: {},
+}
+
 func (req Request) shouldSwitchMethod(resp *http.Response) bool {
 	if req.altMethod == "" {
 		return false
 	}
 
-	return req.httpReq.Method == req.method && resp != nil && resp.StatusCode == 405
+	if req.httpReq.Method == req.method && resp != nil {
+		_, ok := switchMethodOnStatusMapper[resp.StatusCode]
+		return ok
+	}
+
+	return false
 }
 
 func (req Request) switchMethod() {
