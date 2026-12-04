@@ -462,8 +462,13 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (result, error) {
 		return asset, nil
 	}
 
-	sizeBytes, sizeErr := responseBodySize(resp)
-	if sizeErr == nil && sizeBytes > 0 {
+	sizeBytes, err := responseBodySize(resp)
+	if err != nil {
+		asset.err = err
+		return asset, nil
+	}
+
+	if sizeBytes > 0 {
 		asset.statusCode = resp.StatusCode
 		asset.sizeBytes = sizeBytes
 
@@ -479,9 +484,10 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (result, error) {
 		return asset, nil
 	}
 
-	sizeBytes, err := responseBodySize(resp)
+	sizeBytes, err = responseBodySize(resp)
 	if err != nil {
-		return nil, err
+		asset.err = err
+		return asset, nil
 	}
 
 	asset.statusCode = resp.StatusCode
