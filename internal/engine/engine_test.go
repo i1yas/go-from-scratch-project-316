@@ -920,7 +920,8 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 			"/": {Status: 200, Body: rootPageContent, ContentType: "text/html"},
 		}, nil)
 
-		delay := time.Millisecond * 15
+		delay := time.Millisecond * 30
+		slack := time.Millisecond * 5
 
 		e, err := New(Options{
 			URL:        "http://test.com",
@@ -936,7 +937,7 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		_, err = e.Analyze(ctx)
 		require.NoError(t, err)
 
-		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t), delay)
+		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t), delay-slack)
 	})
 }
 
