@@ -1767,40 +1767,97 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 }
 
 func TestEngineAnalyze_Redirect(t *testing.T) {
-	externalPageContent := generatePageWithLinks([]string{"/link"})
+	t.Run("on root page", func(t *testing.T) {
+		externalPageContent := generatePageWithLinks([]string{"/link"})
 
-	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-		"/": {Fn: func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, "http://external.com/page", http.StatusFound)
-		}},
-	}, map[string]tu.TestServerRoute{
-		"/page": {Status: 200, Body: externalPageContent, ContentType: "text/html"},
-	})
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/": {Fn: func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "http://external.com/page", http.StatusFound)
+			}},
+		}, map[string]tu.TestServerRoute{
+			"/page": {Status: 200, Body: externalPageContent, ContentType: "text/html"},
+		})
 
-	e, err := New(Options{
-		URL:        "http://test.com",
-		Depth:      10,
-		HTTPClient: server.Client,
-	})
-	require.NoError(t, err)
+		e, err := New(Options{
+			URL:        "http://test.com",
+			Depth:      10,
+			HTTPClient: server.Client,
+		})
+		require.NoError(t, err)
 
-	got, err := e.Analyze(t.Context())
-	require.NoError(t, err)
+		got, err := e.Analyze(t.Context())
+		require.NoError(t, err)
 
-	want := Report{
-		RootURL: testURL(t, "http://test.com"),
-		Depth:   10,
-		Pages: []PageReport{
-			{
-				URL:        testURL(t, "http://test.com"),
-				Depth:      0,
-				HTTPStatus: 302,
-				Status:     "found",
+		want := Report{
+			RootURL: testURL(t, "http://test.com"),
+			Depth:   10,
+			Pages: []PageReport{
+				{
+					URL:        testURL(t, "http://test.com"),
+					Depth:      0,
+					HTTPStatus: 302,
+					Status:     "found",
+				},
 			},
-		},
-	}
+		}
 
-	requireReportMatches(t, want, got)
+		requireReportMatches(t, want, got)
+	})
+
+	t.Run("on nested pages", func(t *testing.T) {
+		rootPageContent := []byte(`
+		<html>
+			<body>
+				<a href="/out">Redirect to exetrnal page</a>
+			</body>
+		</html>
+		`)
+
+		externalPageContent := generatePageWithLinks([]string{"/link"})
+
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/": {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+			"/out": {Fn: func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "http://external.com/page", http.StatusFound)
+			}},
+		}, map[string]tu.TestServerRoute{
+			"/page": {Status: 200, Body: externalPageContent, ContentType: "text/html"},
+		})
+
+		e, err := New(Options{
+			URL:        "http://test.com",
+			Depth:      10,
+			HTTPClient: server.Client,
+		})
+		require.NoError(t, err)
+
+		got, err := e.Analyze(t.Context())
+		require.NoError(t, err)
+
+		want := Report{
+			RootURL: testURL(t, "http://test.com"),
+			Depth:   10,
+			Pages: []PageReport{
+				{
+					URL:        testURL(t, "http://test.com"),
+					Depth:      0,
+					HTTPStatus: 200,
+					Status:     "ok",
+				},
+				{
+					URL:        testURL(t, "http://test.com/out"),
+					Depth:      1,
+					HTTPStatus: 302,
+					Status:     "found",
+				},
+			},
+		}
+
+		requireReportMatches(t, want, got)
+
+		require.Equal(t, 1, server.CallsCountToRoute("HEAD", "external.com/page"))
+		require.Equal(t, 0, server.CallsCountToRoute("GET", "external.com/page"))
+	})
 }
 
 func TestEngine_InvalidOptions(t *testing.T) {
