@@ -26,6 +26,10 @@ func TestExtractLinks_PageWithLinks(t *testing.T) {
 	wantLinks := []Link{
 		{
 			Source: LinkSourceStyle,
+			URL:    testURL(t, "http://test.com/alt-style.css"),
+		},
+		{
+			Source: LinkSourceStyle,
 			URL:    testURL(t, "http://test.com/style.css"),
 		},
 		{

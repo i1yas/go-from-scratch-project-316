@@ -2,6 +2,7 @@ package htmlparser
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -138,11 +139,16 @@ func cssHrefFromLinkTag(node *html.Node) (string, bool) {
 	}
 
 	rel, ok := attr(node, "rel")
-	if !ok || rel != "stylesheet" {
+	if !ok {
 		return "", false
 	}
 
-	return href, true
+	relParts := strings.Fields(rel)
+	if slices.Contains(relParts, "stylesheet") {
+		return href, true
+	}
+
+	return "", false
 }
 
 func attr(node *html.Node, key string) (string, bool) {
