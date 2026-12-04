@@ -1858,6 +1858,77 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 		require.Equal(t, 1, server.CallsCountToRoute("HEAD", "external.com/page"))
 		require.Equal(t, 0, server.CallsCountToRoute("GET", "external.com/page"))
 	})
+
+	t.Run("on asset", func(t *testing.T) {
+		rootPageContent := []byte(`
+		<html>
+			<body>
+				<img src="/image.png">
+				<img src="/script.js">
+			</body>
+		</html>
+		`)
+
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/": {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+			"/image.png": {Fn: func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "http://external.com/image.png", http.StatusFound)
+			}},
+			"/script.js": {Fn: func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "http://external.com/script.png", http.StatusFound)
+			}},
+		}, map[string]tu.TestServerRoute{
+			"/image.png":  {Status: 200, Body: make([]byte, 121)},
+			"/script.png": {Status: 404},
+		})
+
+		e, err := New(Options{
+			URL:        "http://test.com",
+			Depth:      10,
+			HTTPClient: server.Client,
+		})
+		require.NoError(t, err)
+
+		got, err := e.Analyze(t.Context())
+		require.NoError(t, err)
+
+		want := Report{
+			RootURL: testURL(t, "http://test.com"),
+			Depth:   10,
+			Pages: []PageReport{
+				{
+					URL:        testURL(t, "http://test.com"),
+					Depth:      0,
+					HTTPStatus: 200,
+					Status:     "ok",
+					Assets: map[string]*Asset{
+						"http://test.com/image.png": {
+							URL:        testURL(t, "http://test.com/image.png"),
+							Type:       AssetTypeImage,
+							StatusCode: 200,
+							SizeBytes:  121,
+						},
+						"http://test.com/script.js": {
+							URL:        testURL(t, "http://test.com/script.js"),
+							Type:       AssetTypeImage,
+							StatusCode: 404,
+						},
+					},
+					BrokenLinks: map[string]*BrokenLink{
+						"http://test.com/script.js": {
+							URL:        testURL(t, "http://test.com/script.js"),
+							StatusCode: 404,
+						},
+					},
+				},
+			},
+		}
+
+		requireReportMatches(t, want, got)
+
+		require.Equal(t, 1, server.CallsCountToRoute("HEAD", "external.com/image.png"))
+		require.Equal(t, 0, server.CallsCountToRoute("GET", "external.com/image.png"))
+	})
 }
 
 func TestEngine_InvalidOptions(t *testing.T) {
