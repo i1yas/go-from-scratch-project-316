@@ -306,41 +306,21 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 		parent:       l.parent,
 	}
 
-	var (
-		resp   *http.Response
-		reqErr error
-	)
-
-	defer func() {
-		if resp != nil {
-			resp.Body.Close() // nolint:errcheck
-		}
-	}()
-
 	if p.depth != 0 {
-		resp, reqErr = e.checkURL(ctx, l.url)
-
-		if errors.Is(reqErr, context.Canceled) {
-			return nil, reqErr
+		ok, checkResult, err := e.checkPage(ctx, p, l)
+		if ok {
+			return checkResult, err
 		}
 
-		if e.analyzePageError(p, resp, reqErr) {
-			return p, nil
-		}
-
-		if !responseContainsDocument(resp) || e.isExternalURL(p.url) {
-			return &omitedResult{}, nil
-		}
+		defer closeBody(p.checkResp)
 	}
 
-	if e.analyzePageRedirect(p, resp) {
-		return p, nil
-	}
-
-	resp, reqErr = e.loadURL(ctx, l.url, resp)
+	resp, reqErr := e.loadURL(ctx, l.url, p.checkResp)
 	if errors.Is(reqErr, context.Canceled) {
 		return nil, reqErr
 	}
+
+	defer closeBody(resp)
 
 	if e.analyzePageError(p, resp, reqErr) {
 		return p, nil
@@ -354,6 +334,25 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 	p.statusCode = resp.StatusCode
 
 	return e.analyzePageContent(p, resp)
+}
+
+func (e *Engine) checkPage(ctx context.Context, p *pageResult, l link) (bool, result, error) {
+	resp, reqErr := e.checkURL(ctx, l.url)
+	p.checkResp = resp
+
+	if errors.Is(reqErr, context.Canceled) {
+		return true, nil, reqErr
+	}
+
+	if e.analyzePageError(p, resp, reqErr) || e.analyzePageRedirect(p, resp) {
+		return true, p, nil
+	}
+
+	if !responseContainsDocument(resp) || e.isExternalURL(p.url) {
+		return true, &omitedResult{}, nil
+	}
+
+	return false, nil, nil
 }
 
 func (e *Engine) analyzePageRedirect(page *pageResult, resp *http.Response) bool {

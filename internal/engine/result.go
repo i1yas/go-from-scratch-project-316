@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"net/http"
 	"net/url"
 	"time"
 )
@@ -21,7 +22,9 @@ type pageResult struct {
 	assets       map[string]*assetResult
 	brokenLinks  map[string]*BrokenLink
 	discoveredAt time.Time
-	parent       *pageResult
+
+	parent    *pageResult
+	checkResp *http.Response
 }
 
 func (*pageResult) isResult() {}
