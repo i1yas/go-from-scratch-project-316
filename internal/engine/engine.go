@@ -322,11 +322,11 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 
 	defer closeBody(resp)
 
-	if e.analyzePageError(p, resp, reqErr) {
+	if e.analyzePageRedirect(p, resp) {
 		return p, nil
 	}
 
-	if e.analyzePageRedirect(p, resp) {
+	if e.analyzePageError(p, resp, reqErr) {
 		return p, nil
 	}
 
@@ -344,7 +344,11 @@ func (e *Engine) checkPage(ctx context.Context, p *pageResult, l link) (bool, re
 		return true, nil, reqErr
 	}
 
-	if e.analyzePageError(p, resp, reqErr) || e.analyzePageRedirect(p, resp) {
+	if e.analyzePageRedirect(p, resp) {
+		return true, p, nil
+	}
+
+	if e.analyzePageError(p, resp, reqErr) {
 		return true, p, nil
 	}
 
