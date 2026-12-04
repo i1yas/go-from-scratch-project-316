@@ -1840,13 +1840,9 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 	})
 
 	t.Run("on nested pages", func(t *testing.T) {
-		rootPageContent := []byte(`
-		<html>
-			<body>
-				<a href="/out">Redirect to exetrnal page</a>
-			</body>
-		</html>
-		`)
+		rootPageContent := generatePageWithLinks([]string{
+			"/out", "/out-broken", "/out-net-err",
+		})
 
 		externalPageContent := generatePageWithLinks([]string{"/link"})
 
@@ -1855,8 +1851,16 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 			"/out": {Fn: func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, "http://external.com/page", http.StatusFound)
 			}},
+			"/out-broken": {Fn: func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "http://external.com/broken", http.StatusFound)
+			}},
+			"/out-net-err": {Fn: func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "http://external.com/broken-net-err", http.StatusFound)
+			}},
 		}, map[string]tu.TestServerRoute{
-			"/page": {Status: 200, Body: externalPageContent, ContentType: "text/html"},
+			"/page":        {Status: 200, Body: externalPageContent, ContentType: "text/html"},
+			"/out-broken":  {Status: 500},
+			"/out-net-err": {Fn: tu.HijackAndCloseHandler(t)},
 		})
 
 		e, err := New(Options{
@@ -1885,6 +1889,18 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 					HTTPStatus: 302,
 					Status:     "found",
 				},
+				{
+					URL:        testURL(t, "http://test.com/out-broken"),
+					Depth:      1,
+					HTTPStatus: 302,
+					Status:     "found",
+				},
+				{
+					URL:        testURL(t, "http://test.com/out-net-err"),
+					Depth:      1,
+					HTTPStatus: 302,
+					Status:     "found",
+				},
 			},
 		}
 
@@ -1892,6 +1908,12 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 
 		require.Equal(t, 1, server.CallsCountToRoute("HEAD", "external.com/page"))
 		require.Equal(t, 0, server.CallsCountToRoute("GET", "external.com/page"))
+
+		require.Equal(t, 1, server.CallsCountToRoute("HEAD", "external.com/broken"))
+		require.Equal(t, 0, server.CallsCountToRoute("GET", "external.com/broken"))
+
+		require.Equal(t, 1, server.CallsCountToRoute("HEAD", "external.com/broken-net-err"))
+		require.Equal(t, 0, server.CallsCountToRoute("GET", "external.com/broken-net-err"))
 	})
 
 	t.Run("on asset", func(t *testing.T) {
