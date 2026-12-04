@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"math"
 	"net"
 	"net/http"
@@ -172,7 +171,7 @@ func (ts *TestServer) CallsCountToRoute(method, uri string) int {
 }
 
 // MinDelayBetweenRequests calculates min delay between requests
-func (ts *TestServer) MinDelayBetweenRequests(t *testing.T, host string) time.Duration {
+func (ts *TestServer) MinDelayBetweenRequests(t *testing.T) time.Duration {
 	defer ts.mu.Unlock()
 
 	ts.mu.Lock()
@@ -183,10 +182,6 @@ func (ts *TestServer) MinDelayBetweenRequests(t *testing.T, host string) time.Du
 
 	for i := 0; i < len(ts.calls); i++ {
 		call := ts.calls[i]
-
-		if call.host != host {
-			continue
-		}
 
 		if lastT != nil {
 			delay := call.time.Sub(*lastT)
@@ -200,9 +195,7 @@ func (ts *TestServer) MinDelayBetweenRequests(t *testing.T, host string) time.Du
 
 	hasCallsToHost := lastT != nil
 
-	require.True(t, hasCallsToHost,
-		fmt.Sprintf("server did not receive requests to host '%s'", host),
-	)
+	require.True(t, hasCallsToHost, "server did not receive requests")
 
 	return minDelay
 }

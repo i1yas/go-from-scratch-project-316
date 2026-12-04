@@ -851,7 +851,7 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		require.Greater(t, totalCallsCount, 0)
 		require.LessOrEqual(t, totalCallsCount, maxCalls)
 
-		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t, "test.com"), delay-slack)
+		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t), delay-slack)
 	})
 
 	t.Run("more calls without delay", func(t *testing.T) {
@@ -913,13 +913,14 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 			"http://external-1.com",
 			"http://external-2.com",
 			"http://external-3.com",
+			"http://external-4.com",
 		})
 
 		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 			"/": {Status: 200, Body: rootPageContent, ContentType: "text/html"},
 		}, nil)
 
-		delay := time.Hour
+		delay := time.Millisecond * 15
 
 		e, err := New(Options{
 			URL:        "http://test.com",
@@ -935,10 +936,7 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		_, err = e.Analyze(ctx)
 		require.NoError(t, err)
 
-		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t, "test.com"), delay)
-		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t, "external-1.com"), delay)
-		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t, "external-2.com"), delay)
-		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t, "external-3.com"), delay)
+		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t), delay)
 	})
 }
 
