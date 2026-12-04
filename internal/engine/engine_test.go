@@ -1804,6 +1804,41 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 		requireReportMatches(t, want, got)
 	})
 
+	t.Run("error on root page", func(t *testing.T) {
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/": {Fn: func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "http://external.com/page", http.StatusFound)
+			}},
+		}, map[string]tu.TestServerRoute{
+			"/page": {Status: 500},
+		})
+
+		e, err := New(Options{
+			URL:        "http://test.com",
+			Depth:      10,
+			HTTPClient: server.Client,
+		})
+		require.NoError(t, err)
+
+		got, err := e.Analyze(t.Context())
+		require.NoError(t, err)
+
+		want := Report{
+			RootURL: testURL(t, "http://test.com"),
+			Depth:   10,
+			Pages: []PageReport{
+				{
+					URL:        testURL(t, "http://test.com"),
+					Depth:      0,
+					HTTPStatus: 302,
+					Status:     "found",
+				},
+			},
+		}
+
+		requireReportMatches(t, want, got)
+	})
+
 	t.Run("on nested pages", func(t *testing.T) {
 		rootPageContent := []byte(`
 		<html>
