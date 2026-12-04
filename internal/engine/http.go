@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bytes"
 	"io"
 	"net/http"
 	"strings"
@@ -44,17 +43,12 @@ func responseBodySize(resp *http.Response) (int64, error) {
 		return 0, nil
 	}
 
-	data, err := io.ReadAll(resp.Body)
-	resp.Body.Close() // nolint: errcheck
-
+	respLen, err := io.Copy(io.Discard, resp.Body)
 	if err != nil {
 		return 0, err
 	}
 
-	// NOTE: restore body
-	resp.Body = io.NopCloser(bytes.NewReader(data))
-
-	return int64(len(data)), nil
+	return respLen, nil
 }
 
 func lastRedirect(resp *http.Response) *http.Response {
