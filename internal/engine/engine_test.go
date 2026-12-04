@@ -1396,6 +1396,103 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 	assert.Equal(t, 0, server.CallsCountToRoute("GET", "external-service.io/broken.js"))
 }
 
+func TestEngineAnalyze_AssetErrorDuringBodyRead(t *testing.T) {
+	pageContent := []byte(`
+	<html>
+		<body>
+			<img src="/image-1.png">
+			<img src="/image-2.png">
+		</body>
+	</html>
+	`)
+
+	flushAndClose := func(w http.ResponseWriter) {
+		f, ok := w.(http.Flusher)
+		require.True(t, ok, "given ResponseWriter does not implement Flusher")
+
+		f.Flush()
+
+		err := tu.HijackAndClose(w)
+		require.NoError(t, err)
+	}
+
+	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+		"/": {Status: 200, Body: pageContent, ContentType: "text/html"},
+		"/image-1.png": {Fn: func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "HEAD" {
+				w.WriteHeader(200)
+				return
+			}
+
+			_, err := w.Write(make([]byte, 50))
+			require.NoError(t, err)
+
+			flushAndClose(w)
+		}},
+		"/image-2.png": {Fn: func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "HEAD" {
+				w.WriteHeader(405)
+				return
+			}
+
+			_, err := w.Write(make([]byte, 50))
+			require.NoError(t, err)
+
+			flushAndClose(w)
+		}},
+	}, nil)
+
+	e, err := New(Options{
+		URL:        "http://test.com",
+		Depth:      5,
+		HTTPClient: server.Client,
+	})
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+	defer cancel()
+
+	got, err := e.Analyze(ctx)
+	require.NoError(t, err)
+
+	want := Report{
+		RootURL: testURL(t, "http://test.com"),
+		Depth:   5,
+		Pages: []PageReport{
+			{
+				URL:        testURL(t, "http://test.com"),
+				Depth:      0,
+				HTTPStatus: 200,
+				Status:     "ok",
+				Assets: map[string]*Asset{
+					"http://test.com/image-1.png": {
+						URL:   testURL(t, "http://test.com/image-1.png"),
+						Type:  AssetTypeImage,
+						Error: io.ErrUnexpectedEOF,
+					},
+					"http://test.com/image-2.png": {
+						URL:   testURL(t, "http://test.com/image-2.png"),
+						Type:  AssetTypeImage,
+						Error: io.ErrUnexpectedEOF,
+					},
+				},
+				BrokenLinks: map[string]*BrokenLink{
+					"http://test.com/image-1.png": {
+						URL:   testURL(t, "http://test.com/image-1.png"),
+						Error: io.ErrUnexpectedEOF,
+					},
+					"http://test.com/image-2.png": {
+						URL:   testURL(t, "http://test.com/image-2.png"),
+						Error: io.ErrUnexpectedEOF,
+					},
+				},
+			},
+		},
+	}
+
+	requireReportMatches(t, want, got)
+}
+
 func TestEngineAnalyze_BrokenLinks(t *testing.T) {
 	rootPageContent := generatePageWithLinks([]string{"/nested", "/broken-1", "/broken-2"})
 	nestedPageContent := generatePageWithLinks([]string{"/broken-2"})
