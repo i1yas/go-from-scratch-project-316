@@ -18,7 +18,7 @@ type Requester struct {
 	client    *http.Client
 	clock     func() time.Time
 
-	lastRequestTime *time.Time
+	nextRequestTime *time.Time
 	mu              *sync.Mutex
 }
 
@@ -75,9 +75,8 @@ func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, er
 	retiresLeft := r.retries
 
 	for {
-		r.waitRequestDelay(ctx)
-
-		r.recordRequestTime()
+		delay := r.scheduleRequest()
+		r.waitRequestDelay(ctx, delay)
 
 		resp, err := r.client.Do(request.httpReq)
 		if errors.Is(err, context.Canceled) {
@@ -98,35 +97,38 @@ func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, er
 	}
 }
 
-func (r *Requester) waitRequestDelay(ctx context.Context) {
+func (r *Requester) scheduleRequest() time.Duration {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if r.lastRequestTime == nil {
-		return
+	t := r.clock()
+
+	if r.nextRequestTime == nil {
+		r.nextRequestTime = &t
+		return time.Duration(0)
 	}
 
-	sinceLastReq := r.clock().Sub(*r.lastRequestTime)
-	delay := r.delay - sinceLastReq
+	tillNextRequest := r.clock().Sub(*r.nextRequestTime)
+	delay := r.delay - tillNextRequest
 
 	if delay <= 0 {
-		return
+		r.nextRequestTime = &t
+		return time.Duration(0)
 	}
 
+	t = t.Add(delay)
+	r.nextRequestTime = &t
+
+	return delay
+}
+
+func (r *Requester) waitRequestDelay(ctx context.Context, delay time.Duration) {
 	select {
 	case <-time.After(delay):
 		return
 	case <-ctx.Done():
 		return
 	}
-}
-
-func (r *Requester) recordRequestTime() {
-	t := r.clock()
-
-	r.mu.Lock()
-	r.lastRequestTime = &t
-	r.mu.Unlock()
 }
 
 // Request contains prepared request
