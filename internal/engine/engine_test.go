@@ -771,10 +771,10 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		)
 
 		e, err := New(Options{
-			URL:        rootURL.String(),
-			Depth:      100,
-			UserAgent:  "test",
-			HTTPClient: server.Client,
+			URL:         rootURL.String(),
+			Depth:       100,
+			Concurrency: 8,
+			HTTPClient:  server.Client,
 		})
 		require.NoError(t, err)
 
@@ -819,11 +819,11 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		)
 
 		e, err := New(Options{
-			URL:        rootURL.String(),
-			Depth:      100,
-			Delay:      delay,
-			UserAgent:  "test",
-			HTTPClient: server.Client,
+			URL:         rootURL.String(),
+			Depth:       100,
+			Delay:       delay,
+			Concurrency: 8,
+			HTTPClient:  server.Client,
 		})
 		require.NoError(t, err)
 
@@ -874,11 +874,11 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		)
 
 		e, err := New(Options{
-			URL:        rootURL.String(),
-			Depth:      100,
-			Delay:      delay,
-			UserAgent:  "test",
-			HTTPClient: server.Client,
+			URL:         rootURL.String(),
+			Depth:       100,
+			Delay:       delay,
+			Concurrency: 8,
+			HTTPClient:  server.Client,
 		})
 		require.NoError(t, err)
 
@@ -924,10 +924,11 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		slack := time.Millisecond * 5
 
 		e, err := New(Options{
-			URL:        "http://test.com",
-			Depth:      1,
-			Delay:      delay,
-			HTTPClient: server.Client,
+			URL:         "http://test.com",
+			Depth:       1,
+			Delay:       delay,
+			Concurrency: 8,
+			HTTPClient:  server.Client,
 		})
 		require.NoError(t, err)
 
