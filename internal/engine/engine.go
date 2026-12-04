@@ -333,6 +333,10 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 		}
 	}
 
+	if e.analyzePageRedirect(p, resp) {
+		return p, nil
+	}
+
 	resp, reqErr = e.loadURL(ctx, l.url, resp)
 	if errors.Is(reqErr, context.Canceled) {
 		return nil, reqErr
@@ -342,11 +346,7 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 		return p, nil
 	}
 
-	redirectResp := e.externalRedirect(resp)
-	if redirectResp != nil {
-		p.status = statusText(redirectResp.Status)
-		p.statusCode = redirectResp.StatusCode
-
+	if e.analyzePageRedirect(p, resp) {
 		return p, nil
 	}
 
@@ -354,6 +354,18 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 	p.statusCode = resp.StatusCode
 
 	return e.analyzePageContent(p, resp)
+}
+
+func (e *Engine) analyzePageRedirect(page *pageResult, resp *http.Response) bool {
+	rdResp := e.externalRedirect(resp)
+	if rdResp != nil {
+		page.status = statusText(rdResp.Status)
+		page.statusCode = rdResp.StatusCode
+
+		return true
+	}
+
+	return false
 }
 
 func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) (result, error) {
