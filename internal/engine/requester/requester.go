@@ -3,9 +3,12 @@ package requester
 import (
 	"context"
 	"errors"
+	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -88,7 +91,7 @@ func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, er
 			continue
 		}
 
-		if retiresLeft > 0 && (err != nil || isRetriableStatus(resp.StatusCode)) {
+		if retiresLeft > 0 && isRetriableResponse(resp, err) {
 			retiresLeft--
 			continue
 		}
@@ -163,6 +166,28 @@ func (req Request) switchMethod() {
 	req.httpReq.Method = req.altMethod
 }
 
+func isRetriableResponse(resp *http.Response, reqErr error) bool {
+	if isRetriableError(reqErr) {
+		return true
+	}
+
+	return reqErr == nil && isRetriableStatus(resp.StatusCode)
+}
+
 func isRetriableStatus(statusCode int) bool {
 	return statusCode == 429 || statusCode >= 500
+}
+
+func isRetriableError(err error) bool {
+	// NOTE: timeout errors: dial timeout, tls handshake timeout, etc
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return true
+	}
+
+	return errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.ECONNREFUSED) ||
+		errors.Is(err, syscall.ECONNABORTED) ||
+		errors.Is(err, syscall.EPIPE) ||
+		errors.Is(err, io.ErrUnexpectedEOF)
 }
