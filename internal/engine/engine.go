@@ -15,7 +15,10 @@ import (
 	"code/internal/weburl"
 )
 
-var ErrInvalidRootURL = errors.New("invalid root url")
+var (
+	ErrInvalidRootURL  = errors.New("invalid root url")
+	ErrUnexpectedError = errors.New("unexpected error")
+)
 
 // Engine is crawler engine
 type Engine struct {
@@ -173,7 +176,7 @@ func (e *Engine) processResults(results []result) ([]link, error) {
 				}
 			}
 		case *unexpectedErrorResult:
-			return nil, v.err
+			return nil, fmt.Errorf("%w: %w", ErrUnexpectedError, v.err)
 		}
 	}
 
