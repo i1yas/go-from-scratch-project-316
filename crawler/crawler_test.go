@@ -165,12 +165,7 @@ func TestAnalyze_PartialReportAfterContextCancel(t *testing.T) {
 	want := loadFixture(t, "partial-report-output.txt")
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-		"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(200)
-
-			_, err := w.Write(pageContent)
-			require.NoError(t, err)
-		}},
+		"/": {Status: 200, Body: pageContent, ContentType: "text/html"},
 		"/link": {Fn: func(_ http.ResponseWriter, _ *http.Request) {
 			close(nestedURLVisited)
 
@@ -217,12 +212,7 @@ func TestAnalyze_PartialReportAfterContextDeadlineExceeded(t *testing.T) {
 	want := loadFixture(t, "partial-report-output.txt")
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-		"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(200)
-
-			_, err := w.Write(pageContent)
-			require.NoError(t, err)
-		}},
+		"/": {Status: 200, Body: pageContent, ContentType: "text/html"},
 		"/link": {Fn: func(_ http.ResponseWriter, _ *http.Request) {
 			<-blockReq
 		}},
