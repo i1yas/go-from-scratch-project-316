@@ -67,7 +67,7 @@ func Analyze(ctx context.Context, opts Options) ([]byte, error) {
 	}
 
 	report, err := e.Analyze(ctx)
-	if err != nil && !errors.Is(err, context.Canceled) {
+	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 		return nil, err
 	}
 
