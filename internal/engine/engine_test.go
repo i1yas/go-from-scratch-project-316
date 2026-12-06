@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"sync"
@@ -1074,10 +1075,29 @@ func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
 			},
 		},
 		{
-			name:         "not enough retires, record error",
+			name:        "not enough retires, record error",
+			serverFails: 4,
+			retries:     3,
+			wantCalls:   4,
+			wantError:   io.ErrUnexpectedEOF,
+			onServerFail: func(w http.ResponseWriter, _ *http.Request) {
+				hj, ok := w.(http.Hijacker)
+				require.True(t, ok)
+
+				conn, _, err := hj.Hijack()
+				require.NoError(t, err)
+
+				_, err = fmt.Fprint(conn, "HTTP/1.1 200 OK")
+				require.NoError(t, err)
+
+				require.NoError(t, conn.Close())
+			},
+		},
+		{
+			name:         "no retries, record error",
 			serverFails:  4,
 			retries:      3,
-			wantCalls:    4,
+			wantCalls:    1,
 			wantError:    io.EOF,
 			onServerFail: tu.HijackAndCloseHandler(t),
 		},
@@ -1114,7 +1134,7 @@ func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
 			require.Equal(t, 1, len(got.Pages), "pages amount")
 
 			gotPage := got.Pages[0]
-			require.Equal(t, gotPage.HTTPStatus, tc.wantStatus, "status")
+			require.Equal(t, tc.wantStatus, gotPage.HTTPStatus, "status")
 			require.ErrorIs(t, gotPage.Error, tc.wantError)
 			require.Equal(t, tc.wantCalls, server.TotalCallsCount())
 		})
@@ -1184,6 +1204,27 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 			serverFails:     4,
 			retries:         3,
 			wantNestedCalls: 4,
+			wantPages:       1,
+			wantBrokenLinks: 1,
+			wantError:       io.ErrUnexpectedEOF,
+			onServerFail: func(w http.ResponseWriter, _ *http.Request) {
+				hj, ok := w.(http.Hijacker)
+				require.True(t, ok)
+
+				conn, _, err := hj.Hijack()
+				require.NoError(t, err)
+
+				_, err = fmt.Fprint(conn, "HTTP/1.1 200 OK")
+				require.NoError(t, err)
+
+				require.NoError(t, conn.Close())
+			},
+		},
+		{
+			name:            "no retries, record error",
+			serverFails:     4,
+			retries:         3,
+			wantNestedCalls: 1,
 			wantPages:       1,
 			wantBrokenLinks: 1,
 			wantError:       io.EOF,
