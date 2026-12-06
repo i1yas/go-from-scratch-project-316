@@ -105,15 +105,14 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 	e.visitedLinks[e.rootURL.String()] = true
 
 	for len(links) > 0 {
-		results, err := e.processLinksBatch(ctx, links)
-		if err != nil && !isContextError(err) {
-			return err
-		}
+		results := e.processLinksBatch(ctx, links)
 
-		links, err = e.processResults(results)
+		newLinks, err := e.processResults(results)
 		if err != nil {
 			return err
 		}
+
+		links = newLinks
 	}
 
 	e.attachAssetsToPages()
@@ -122,7 +121,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (e *Engine) processLinksBatch(ctx context.Context, links []link) ([]result, error) {
+func (e *Engine) processLinksBatch(ctx context.Context, links []link) []result {
 	jobs := make(chan link, len(links))
 	resultsCh := make(chan result, e.concurrency)
 
@@ -145,16 +144,16 @@ func (e *Engine) processLinksBatch(ctx context.Context, links []link) ([]result,
 		select {
 		case r, ok := <-resultsCh:
 			if !ok {
-				return results, ctx.Err()
+				return results
 			}
 
 			results = append(results, r)
 		case <-ctx.Done():
-			return results, ctx.Err()
+			return results
 		}
 	}
 
-	return results, nil
+	return results
 }
 
 func (e *Engine) processResults(results []result) ([]link, error) {
