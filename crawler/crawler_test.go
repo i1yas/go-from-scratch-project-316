@@ -199,6 +199,51 @@ func TestAnalyze_PartialReportAfterContextCancel(t *testing.T) {
 	require.JSONEq(t, string(want), string(got))
 }
 
+func TestAnalyze_PartialReportAfterContextDeadlineExceeded(t *testing.T) {
+	blockReq := make(chan struct{})
+	defer close(blockReq)
+
+	pageContent := []byte(`
+	<html>
+		<body>
+			<a href="/link">Link</a>
+		</body>
+	</html>
+	`)
+
+	wantTime, err := time.Parse(time.RFC3339, testTime)
+	require.NoError(t, err)
+
+	want := loadFixture(t, "partial-report-output.txt")
+
+	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+		"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(200)
+
+			_, err := w.Write(pageContent)
+			require.NoError(t, err)
+		}},
+		"/link": {Fn: func(_ http.ResponseWriter, _ *http.Request) {
+			<-blockReq
+		}},
+	}, nil)
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond*30)
+	defer cancel()
+
+	rootURL := "http://test.com"
+
+	got, err := Analyze(ctx, Options{
+		URL:        rootURL,
+		Depth:      1,
+		HTTPClient: server.Client,
+		Clock:      func() time.Time { return wantTime },
+	})
+	require.NoError(t, err)
+
+	require.JSONEq(t, string(want), string(got))
+}
+
 func TestAnalyze_InvalidOptions(t *testing.T) {
 	cases := []struct {
 		name string
