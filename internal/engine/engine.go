@@ -81,7 +81,7 @@ func New(opts Options) (*Engine, error) {
 // Analyze crawls website
 func (e *Engine) Analyze(ctx context.Context) (Report, error) {
 	err := e.analyzeLinks(ctx)
-	if err != nil && !errors.Is(err, context.Canceled) {
+	if err != nil && !isContextError(err) {
 		return Report{}, err
 	}
 
@@ -103,7 +103,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 
 	for len(links) > 0 {
 		results, err := e.processLinksBatch(ctx, links)
-		if err != nil && !errors.Is(err, context.Canceled) {
+		if err != nil && !isContextError(err) {
 			return err
 		}
 
@@ -324,9 +324,6 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 	}
 
 	resp, reqErr := e.loadURL(ctx, l.url, p.checkResp)
-	if errors.Is(reqErr, context.Canceled) {
-		return nil, reqErr
-	}
 
 	defer closeBody(resp)
 
@@ -335,7 +332,7 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 	}
 
 	if e.analyzePageError(p, resp, reqErr) {
-		return p, nil
+		return p, ctx.Err()
 	}
 
 	p.status = statusText(resp.Status)
@@ -348,16 +345,12 @@ func (e *Engine) checkPage(ctx context.Context, p *pageResult, l link) (bool, re
 	resp, reqErr := e.checkURL(ctx, l.url)
 	p.checkResp = resp
 
-	if errors.Is(reqErr, context.Canceled) {
-		return true, nil, reqErr
-	}
-
 	if e.analyzePageRedirect(p, resp) {
 		return true, p, nil
 	}
 
 	if e.analyzePageError(p, resp, reqErr) {
-		return true, p, nil
+		return true, p, ctx.Err()
 	}
 
 	if !responseContainsDocument(resp) || e.isExternalURL(p.url) {
@@ -462,12 +455,9 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (result, error) {
 	}()
 
 	resp, reqErr = e.checkURL(ctx, l.url)
-	if errors.Is(reqErr, context.Canceled) {
-		return nil, reqErr
-	}
 
 	if e.analyzeAssetError(asset, resp, reqErr) {
-		return asset, nil
+		return asset, ctx.Err()
 	}
 
 	sizeBytes, err := responseBodySize(resp)
@@ -484,12 +474,9 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (result, error) {
 	}
 
 	resp, reqErr = e.loadURL(ctx, l.url, resp)
-	if errors.Is(reqErr, context.Canceled) {
-		return nil, reqErr
-	}
 
 	if e.analyzeAssetError(asset, resp, reqErr) {
-		return asset, nil
+		return asset, ctx.Err()
 	}
 
 	sizeBytes, err = responseBodySize(resp)
@@ -599,4 +586,8 @@ func (e *Engine) isInternalURL(u *url.URL) bool {
 
 func (e *Engine) isExternalURL(u *url.URL) bool {
 	return !e.isInternalURL(u)
+}
+
+func isContextError(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }

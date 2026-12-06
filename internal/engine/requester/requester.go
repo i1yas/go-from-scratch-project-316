@@ -79,7 +79,7 @@ func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, er
 		r.waitRequestDelay(ctx, delay)
 
 		resp, err := r.client.Do(request.httpReq)
-		if errors.Is(err, context.Canceled) {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
 		}
 
