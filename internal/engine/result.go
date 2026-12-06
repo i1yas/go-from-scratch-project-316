@@ -59,3 +59,13 @@ func (*omitedResult) isResult() {}
 func (or *omitedResult) key() string {
 	return ""
 }
+
+type unexpectedErrorResult struct {
+	err error
+}
+
+func (*unexpectedErrorResult) isResult() {}
+
+func (*unexpectedErrorResult) key() string {
+	return ""
+}

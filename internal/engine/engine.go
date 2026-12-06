@@ -107,7 +107,10 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 			return err
 		}
 
-		links = e.processResults(results)
+		links, err = e.processResults(results)
+		if err != nil {
+			return err
+		}
 	}
 
 	e.attachAssetsToPages()
@@ -151,7 +154,7 @@ func (e *Engine) processLinksBatch(ctx context.Context, links []link) ([]result,
 	return results, nil
 }
 
-func (e *Engine) processResults(results []result) []link {
+func (e *Engine) processResults(results []result) ([]link, error) {
 	var nextLinks []link
 
 	for _, r := range results {
@@ -169,12 +172,12 @@ func (e *Engine) processResults(results []result) []link {
 					Error:      v.err,
 				}
 			}
-		default:
-			break
+		case *unexpectedErrorResult:
+			return nil, v.err
 		}
 	}
 
-	return nextLinks
+	return nextLinks, nil
 }
 
 func (e *Engine) processPageResult(page *pageResult) []link {
@@ -279,10 +282,7 @@ func (e *Engine) worker(ctx context.Context, params workerParams) {
 			return
 		}
 
-		r, err := e.analyzeLink(ctx, linkToAnalyze)
-		if err != nil {
-			continue
-		}
+		r := e.analyzeLink(ctx, linkToAnalyze)
 
 		select {
 		case results <- r:
@@ -293,18 +293,20 @@ func (e *Engine) worker(ctx context.Context, params workerParams) {
 	}
 }
 
-func (e *Engine) analyzeLink(ctx context.Context, l link) (result, error) {
+func (e *Engine) analyzeLink(ctx context.Context, l link) result {
 	switch l.typ {
 	case pageLink:
 		return e.analyzePage(ctx, l)
 	case assetLink:
 		return e.analyzeAsset(ctx, l)
 	default:
-		return nil, errors.New("unsupported link type")
+		return &unexpectedErrorResult{
+			err: fmt.Errorf("unsupported link type '%s'", l.typ),
+		}
 	}
 }
 
-func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
+func (e *Engine) analyzePage(ctx context.Context, l link) result {
 	p := &pageResult{
 		url:          l.url,
 		depth:        l.depth,
@@ -315,9 +317,9 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 	}
 
 	if p.depth != 0 {
-		ok, checkResult, err := e.checkPage(ctx, p, l)
+		ok, checkResult := e.checkPage(ctx, p, l)
 		if ok {
-			return checkResult, err
+			return checkResult
 		}
 
 		defer closeBody(p.checkResp)
@@ -328,11 +330,11 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 	defer closeBody(resp)
 
 	if e.analyzePageRedirect(p, resp) {
-		return p, nil
+		return p
 	}
 
 	if e.analyzePageError(p, resp, reqErr) {
-		return p, ctx.Err()
+		return p
 	}
 
 	p.status = statusText(resp.Status)
@@ -341,23 +343,23 @@ func (e *Engine) analyzePage(ctx context.Context, l link) (result, error) {
 	return e.analyzePageContent(p, resp)
 }
 
-func (e *Engine) checkPage(ctx context.Context, p *pageResult, l link) (bool, result, error) {
+func (e *Engine) checkPage(ctx context.Context, p *pageResult, l link) (bool, result) {
 	resp, reqErr := e.checkURL(ctx, l.url)
 	p.checkResp = resp
 
 	if e.analyzePageRedirect(p, resp) {
-		return true, p, nil
+		return true, p
 	}
 
 	if e.analyzePageError(p, resp, reqErr) {
-		return true, p, ctx.Err()
+		return true, p
 	}
 
 	if !responseContainsDocument(resp) || e.isExternalURL(p.url) {
-		return true, &omitedResult{}, nil
+		return true, &omitedResult{}
 	}
 
-	return false, nil, nil
+	return false, nil
 }
 
 func (e *Engine) analyzePageRedirect(page *pageResult, resp *http.Response) bool {
@@ -372,26 +374,26 @@ func (e *Engine) analyzePageRedirect(page *pageResult, resp *http.Response) bool
 	return false
 }
 
-func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) (result, error) {
+func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) result {
 	docType, isDocument := documentTypeFromContentType(resp.Header.Get("Content-Type"))
 
 	if !isDocument {
 		if page.depth == 0 {
-			return page, nil
+			return page
 		}
 
-		return &omitedResult{}, nil
+		return &omitedResult{}
 	}
 
 	doc, err := goquery.NewDocumentFromReader(resp.Body)
 	if err != nil && e.analyzePageError(page, nil, err) {
-		return page, nil
+		return page
 	}
 
 	page.seo = analyzeSEO(doc, docType)
 
 	if page.depth == e.depth {
-		return page, nil
+		return page
 	}
 
 	links := htmlparser.ExtractLinks(doc, page.url)
@@ -413,7 +415,7 @@ func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) (resu
 		})
 	}
 
-	return page, nil
+	return page
 }
 
 func (e *Engine) analyzePageError(page *pageResult, resp *http.Response, reqErr error) bool {
@@ -436,7 +438,7 @@ func (e *Engine) analyzePageError(page *pageResult, resp *http.Response, reqErr 
 	return false
 }
 
-func (e *Engine) analyzeAsset(ctx context.Context, l link) (result, error) {
+func (e *Engine) analyzeAsset(ctx context.Context, l link) result {
 	asset := &assetResult{
 		url:    l.url,
 		typ:    assetTypeFromLink(l),
@@ -457,38 +459,38 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) (result, error) {
 	resp, reqErr = e.checkURL(ctx, l.url)
 
 	if e.analyzeAssetError(asset, resp, reqErr) {
-		return asset, ctx.Err()
+		return asset
 	}
 
 	sizeBytes, err := responseBodySize(resp)
 	if err != nil {
 		asset.err = err
-		return asset, nil
+		return asset
 	}
 
 	if sizeBytes > 0 {
 		asset.statusCode = resp.StatusCode
 		asset.sizeBytes = sizeBytes
 
-		return asset, nil
+		return asset
 	}
 
 	resp, reqErr = e.loadURL(ctx, l.url, resp)
 
 	if e.analyzeAssetError(asset, resp, reqErr) {
-		return asset, ctx.Err()
+		return asset
 	}
 
 	sizeBytes, err = responseBodySize(resp)
 	if err != nil {
 		asset.err = err
-		return asset, nil
+		return asset
 	}
 
 	asset.statusCode = resp.StatusCode
 	asset.sizeBytes = sizeBytes
 
-	return asset, nil
+	return asset
 }
 
 func (e *Engine) analyzeAssetError(asset *assetResult, resp *http.Response, reqErr error) bool {
