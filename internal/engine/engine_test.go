@@ -1863,6 +1863,114 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 	wg.Wait()
 }
 
+func TestEngineAnalyze_ContextDeadlineExceededBeforeStart(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+
+	server := tu.SetupTestServer(t, "test.com", nil, nil)
+
+	e, err := New(Options{
+		URL:        "http://test.com",
+		HTTPClient: server.Client,
+	})
+	require.NoError(t, err)
+
+	_, err = e.Analyze(ctx)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+func TestEngineAnalyze_ContextDeadlineExceededAfterSomeLinksCollected(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond*30)
+	defer cancel()
+
+	pageContent := []byte(`
+	<html>
+		<head>
+			<title>Small page</title>
+		</head>
+		<body>
+			<a href="/working">Nested page</a>
+			<a href="/broken">Broken page</a>
+			
+			<img src="/image.png">
+		</body>
+	</html>
+	`)
+
+	analyzeDone := make(chan struct{})
+
+	blockReq := make(chan struct{})
+	defer close(blockReq)
+
+	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+		"/":          {Status: 200, Body: pageContent, ContentType: "text/html"},
+		"/working":   {Status: 200, Body: generatePageWithLinks([]string{"/deep/nested"}), ContentType: "text/html"},
+		"/image.png": {Status: 200, Body: make([]byte, 121)},
+		"/deep/nested": {Fn: func(_ http.ResponseWriter, _ *http.Request) {
+			// NOTE: ensure that the analysis does not finish before deadline exceeded
+			<-blockReq
+		}},
+	}, nil)
+
+	rootURL := testURL(t, "http://test.com")
+
+	e, err := New(Options{
+		URL:         rootURL.String(),
+		HTTPClient:  server.Client,
+		Depth:       5,
+		Concurrency: 1,
+	})
+	require.NoError(t, err)
+
+	go func() {
+		defer close(analyzeDone)
+
+		got, err := e.Analyze(ctx)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+
+		want := Report{
+			RootURL: testURL(t, "http://test.com"),
+			Depth:   5,
+			Pages: []PageReport{
+				{
+					URL:        testURL(t, "http://test.com"),
+					Depth:      0,
+					HTTPStatus: 200,
+					Status:     "ok",
+					SEO: PageSEO{
+						HasTitle: true,
+						Title:    "Small page",
+					},
+					Assets: map[string]*Asset{
+						"http://test.com/image.png": {
+							URL:        testURL(t, "http://test.com/image.png"),
+							Type:       AssetTypeImage,
+							StatusCode: 200,
+							SizeBytes:  121,
+						},
+					},
+					BrokenLinks: map[string]*BrokenLink{
+						"http://test.com/broken": {
+							URL:        testURL(t, "http://test.com/broken"),
+							StatusCode: 404,
+						},
+					},
+				},
+				{
+					URL:        testURL(t, "http://test.com/working"),
+					Depth:      1,
+					HTTPStatus: 200,
+					Status:     "ok",
+				},
+			},
+		}
+
+		requireReportMatches(t, want, got)
+	}()
+
+	<-analyzeDone
+}
+
 func TestEngineAnalyze_Redirect(t *testing.T) {
 	t.Run("on root page", func(t *testing.T) {
 		externalPageContent := generatePageWithLinks([]string{"/link"})
