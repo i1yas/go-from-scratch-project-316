@@ -33,6 +33,18 @@ func (p *pageResult) hasError() bool {
 	return p.err != nil || p.statusCode >= 400
 }
 
+func (p *pageResult) errorMessage() string {
+	if p.statusCode >= 400 {
+		return p.status
+	}
+
+	if p.err != nil {
+		return p.err.Error()
+	}
+
+	return ""
+}
+
 func (p *pageResult) key() string {
 	return p.url.String()
 }
@@ -41,12 +53,25 @@ type assetResult struct {
 	url        *url.URL
 	typ        AssetType
 	statusCode int
+	status     string
 	sizeBytes  int64
 	err        error
 	parent     *pageResult
 }
 
 func (*assetResult) isResult() {}
+
+func (a *assetResult) errorMessage() string {
+	if a.statusCode >= 400 {
+		return a.status
+	}
+
+	if a.err != nil {
+		return a.err.Error()
+	}
+
+	return ""
+}
 
 func (a *assetResult) key() string {
 	return a.url.String()

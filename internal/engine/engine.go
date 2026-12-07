@@ -176,7 +176,7 @@ func (e *Engine) processResults(results []result) ([]link, error) {
 				e.brokenLinks[v.key()] = &BrokenLink{
 					URL:        v.url,
 					StatusCode: v.statusCode,
-					Error:      errorMessage(v.err),
+					Error:      v.errorMessage(),
 				}
 			}
 		case *unexpectedErrorResult:
@@ -193,12 +193,11 @@ func (e *Engine) processPageResult(page *pageResult) []link {
 	e.visitedLinks[page.key()] = true
 
 	if page.hasError() && page.depth > 0 {
-		bl := &BrokenLink{
+		e.brokenLinks[page.key()] = &BrokenLink{
 			URL:        page.url,
 			StatusCode: page.statusCode,
-			Error:      errorMessage(page.err),
+			Error:      page.errorMessage(),
 		}
-		e.brokenLinks[page.key()] = bl
 
 		return nil
 	}
@@ -503,6 +502,8 @@ func (e *Engine) analyzeAssetError(asset *assetResult, resp *http.Response, reqE
 
 	if resp.StatusCode >= 400 {
 		asset.statusCode = resp.StatusCode
+		asset.status = statusText(resp.Status)
+
 		return true
 	}
 
