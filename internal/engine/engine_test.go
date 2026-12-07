@@ -59,7 +59,6 @@ func TestEngineAnalyze_WellFormedPage(t *testing.T) {
 						StatusCode: 404,
 					},
 				},
-				Error: nil,
 			},
 		},
 	}
@@ -236,7 +235,6 @@ func TestEngineAnalyze_BadSEO(t *testing.T) {
 					Title:          "",
 					Description:    "",
 				},
-				Error: nil,
 			},
 		},
 	}
@@ -528,7 +526,6 @@ func TestEngineAnalyze_PagesFetchedOnce(t *testing.T) {
 				StatusCode: 404,
 			},
 		},
-		Error: nil,
 	}
 
 	nestedPageReport := rootPageReport
@@ -976,7 +973,7 @@ func TestEngineAnalyze_Timeout(t *testing.T) {
 				{
 					URL:    testURL(t, "http://test.com"),
 					Depth:  0,
-					Error:  context.DeadlineExceeded,
+					Error:  context.DeadlineExceeded.Error(),
 					Status: "error",
 				},
 			},
@@ -1023,7 +1020,7 @@ func TestEngineAnalyze_Timeout(t *testing.T) {
 					BrokenLinks: map[string]*BrokenLink{
 						"http://test.com/nested": {
 							URL:   testURL(t, "http://test.com/nested"),
-							Error: context.DeadlineExceeded,
+							Error: context.DeadlineExceeded.Error(),
 						},
 					},
 				},
@@ -1041,7 +1038,7 @@ func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
 		retries      int
 		wantCalls    int
 		wantStatus   int
-		wantError    error
+		wantError    string
 		onServerFail func(w http.ResponseWriter, r *http.Request)
 	}{
 		{
@@ -1079,7 +1076,7 @@ func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
 			serverFails: 4,
 			retries:     3,
 			wantCalls:   4,
-			wantError:   io.ErrUnexpectedEOF,
+			wantError:   io.ErrUnexpectedEOF.Error(),
 			onServerFail: func(w http.ResponseWriter, _ *http.Request) {
 				hj, ok := w.(http.Hijacker)
 				require.True(t, ok)
@@ -1098,7 +1095,7 @@ func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
 			serverFails:  4,
 			retries:      3,
 			wantCalls:    1,
-			wantError:    io.EOF,
+			wantError:    io.EOF.Error(),
 			onServerFail: tu.HijackAndCloseHandler(t),
 		},
 	}
@@ -1135,7 +1132,7 @@ func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
 
 			gotPage := got.Pages[0]
 			require.Equal(t, tc.wantStatus, gotPage.HTTPStatus, "status")
-			require.ErrorIs(t, gotPage.Error, tc.wantError)
+			require.Contains(t, gotPage.Error, tc.wantError)
 			require.Equal(t, tc.wantCalls, server.TotalCallsCount())
 		})
 	}
@@ -1150,7 +1147,7 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 		wantPages       int
 		wantBrokenLinks int
 		wantStatus      int
-		wantError       error
+		wantError       string
 		onServerFail    func(w http.ResponseWriter, r *http.Request)
 	}{
 		{
@@ -1206,7 +1203,7 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 			wantNestedCalls: 4,
 			wantPages:       1,
 			wantBrokenLinks: 1,
-			wantError:       io.ErrUnexpectedEOF,
+			wantError:       io.ErrUnexpectedEOF.Error(),
 			onServerFail: func(w http.ResponseWriter, _ *http.Request) {
 				hj, ok := w.(http.Hijacker)
 				require.True(t, ok)
@@ -1227,7 +1224,7 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 			wantNestedCalls: 1,
 			wantPages:       1,
 			wantBrokenLinks: 1,
-			wantError:       io.EOF,
+			wantError:       io.EOF.Error(),
 			onServerFail:    tu.HijackAndCloseHandler(t),
 		},
 	}
@@ -1278,7 +1275,7 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 				require.True(t, ok)
 
 				require.Equal(t, tc.wantStatus, gotBrokenLink.StatusCode, "status")
-				require.ErrorIs(t, gotBrokenLink.Error, tc.wantError)
+				require.Contains(t, gotBrokenLink.Error, tc.wantError)
 			}
 
 			require.Equal(t, tc.wantNestedCalls, server.CallsCountToURI("/link"))
@@ -1414,7 +1411,7 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 					"http://test.com/script.js": {
 						URL:   testURL(t, "http://test.com/script.js"),
 						Type:  AssetTypeScript,
-						Error: io.EOF,
+						Error: io.EOF.Error(),
 					},
 					"http://test.com/image-1.png": {
 						URL:        testURL(t, "http://test.com/image-1.png"),
@@ -1449,7 +1446,7 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 				BrokenLinks: map[string]*BrokenLink{
 					"http://test.com/script.js": {
 						URL:   testURL(t, "http://test.com/script.js"),
-						Error: io.EOF,
+						Error: io.EOF.Error(),
 					},
 					"http://test.com/image-3.png": {
 						URL:        testURL(t, "http://test.com/image-3.png"),
@@ -1577,22 +1574,22 @@ func TestEngineAnalyze_AssetErrorDuringBodyRead(t *testing.T) {
 					"http://test.com/image-1.png": {
 						URL:   testURL(t, "http://test.com/image-1.png"),
 						Type:  AssetTypeImage,
-						Error: io.ErrUnexpectedEOF,
+						Error: io.ErrUnexpectedEOF.Error(),
 					},
 					"http://test.com/image-2.png": {
 						URL:   testURL(t, "http://test.com/image-2.png"),
 						Type:  AssetTypeImage,
-						Error: io.ErrUnexpectedEOF,
+						Error: io.ErrUnexpectedEOF.Error(),
 					},
 				},
 				BrokenLinks: map[string]*BrokenLink{
 					"http://test.com/image-1.png": {
 						URL:   testURL(t, "http://test.com/image-1.png"),
-						Error: io.ErrUnexpectedEOF,
+						Error: io.ErrUnexpectedEOF.Error(),
 					},
 					"http://test.com/image-2.png": {
 						URL:   testURL(t, "http://test.com/image-2.png"),
-						Error: io.ErrUnexpectedEOF,
+						Error: io.ErrUnexpectedEOF.Error(),
 					},
 				},
 			},
@@ -1639,7 +1636,7 @@ func TestEngineAnalyze_BrokenLinks(t *testing.T) {
 				BrokenLinks: map[string]*BrokenLink{
 					"http://test.com/broken-1": {
 						URL:   testURL(t, "http://test.com/broken-1"),
-						Error: io.EOF,
+						Error: io.EOF.Error(),
 					},
 					"http://test.com/broken-2": {
 						URL:        testURL(t, "http://test.com/broken-2"),
@@ -1696,7 +1693,6 @@ func TestEngineAnalyze_PageWithoutLinks(t *testing.T) {
 					HasTitle: true,
 					Title:    "Document",
 				},
-				Error: nil,
 			},
 		},
 	}
@@ -1810,7 +1806,7 @@ func TestEngineAnalyze_NetworkError(t *testing.T) {
 				URL:    rootURL,
 				Depth:  0,
 				Status: "error",
-				Error:  io.EOF,
+				Error:  io.EOF.Error(),
 			},
 		},
 	}
@@ -1855,7 +1851,7 @@ func TestEngineAnalyze_NetworkErrorDuringBodyRead(t *testing.T) {
 				URL:    rootURL,
 				Depth:  0,
 				Status: "error",
-				Error:  io.ErrUnexpectedEOF,
+				Error:  io.ErrUnexpectedEOF.Error(),
 			},
 		},
 	}
@@ -1997,7 +1993,7 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 					BrokenLinks: map[string]*BrokenLink{
 						"http://test.com/deep/nested": {
 							URL:   testURL(t, "http://test.com/deep/nested"),
-							Error: context.Canceled,
+							Error: context.Canceled.Error(),
 						},
 					},
 				},
@@ -2123,7 +2119,7 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterSomeLinksCollected(t *testing
 					BrokenLinks: map[string]*BrokenLink{
 						"http://test.com/deep/nested": {
 							URL:   testURL(t, "http://test.com/deep/nested"),
-							Error: context.DeadlineExceeded,
+							Error: context.DeadlineExceeded.Error(),
 						},
 					},
 				},

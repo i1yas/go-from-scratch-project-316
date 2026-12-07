@@ -104,7 +104,7 @@ func convertPageReport(page engine.PageReport) PageReport {
 		brokenLinks []BrokenLink
 	)
 
-	if page.Error == nil {
+	if page.Error == "" {
 		assets = make([]Asset, 0, len(page.Assets))
 		brokenLinks = make([]BrokenLink, 0, len(page.BrokenLinks))
 	}
@@ -139,8 +139,8 @@ func convertPageReport(page engine.PageReport) PageReport {
 		BrokenLinks:  brokenLinks,
 	}
 
-	if page.Error != nil {
-		report.Error = page.Error.Error()
+	if page.Error != "" {
+		report.Error = page.Error
 	}
 
 	return report
@@ -154,8 +154,8 @@ func convertAsset(asset engine.Asset) Asset {
 		SizeBytes:  asset.SizeBytes,
 	}
 
-	if asset.Error != nil {
-		result.Error = asset.Error.Error()
+	if asset.Error != "" {
+		result.Error = asset.Error
 	}
 
 	return result
@@ -167,8 +167,8 @@ func convertBrokenLink(bl engine.BrokenLink) BrokenLink {
 		StatusCode: bl.StatusCode,
 	}
 
-	if bl.Error != nil {
-		result.Error = bl.Error.Error()
+	if bl.Error != "" {
+		result.Error = bl.Error
 	}
 
 	return result

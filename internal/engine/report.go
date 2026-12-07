@@ -31,7 +31,7 @@ type PageReport struct {
 	Depth        int
 	HTTPStatus   int
 	Status       string
-	Error        error
+	Error        string
 	SEO          PageSEO
 	Assets       map[string]*Asset
 	BrokenLinks  map[string]*BrokenLink
@@ -42,7 +42,7 @@ type PageReport struct {
 type BrokenLink struct {
 	URL        *url.URL
 	StatusCode int
-	Error      error
+	Error      string
 }
 
 // AssetType is asset type: image, style, script or other
@@ -65,7 +65,7 @@ type Asset struct {
 	Type       AssetType
 	StatusCode int
 	SizeBytes  int64
-	Error      error
+	Error      string
 }
 
 func assetTypeFromLink(l link) AssetType {

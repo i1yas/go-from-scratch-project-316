@@ -1,7 +1,6 @@
 package formatter
 
 import (
-	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -31,7 +30,6 @@ func TestFormatReport(t *testing.T) {
 						Depth:      0,
 						HTTPStatus: 200,
 						Status:     "ok",
-						Error:      nil,
 						SEO: engine.PageSEO{
 							HasTitle:       true,
 							Title:          "Test title",
@@ -45,14 +43,12 @@ func TestFormatReport(t *testing.T) {
 								Type:       "style",
 								SizeBytes:  456,
 								StatusCode: 200,
-								Error:      nil,
 							},
 							"http://test.com/static/script.js": {
 								URL:        testURL(t, "http://test.com/static/script.js"),
 								Type:       "script",
 								SizeBytes:  123,
 								StatusCode: 200,
-								Error:      nil,
 							},
 						},
 						BrokenLinks:  map[string]*engine.BrokenLink{},
@@ -63,7 +59,6 @@ func TestFormatReport(t *testing.T) {
 						Depth:        1,
 						HTTPStatus:   200,
 						Status:       "ok",
-						Error:        nil,
 						SEO:          engine.PageSEO{},
 						Assets:       map[string]*engine.Asset{},
 						BrokenLinks:  map[string]*engine.BrokenLink{},
@@ -85,18 +80,16 @@ func TestFormatReport(t *testing.T) {
 						Depth:      0,
 						HTTPStatus: 200,
 						Status:     "ok",
-						Error:      nil,
 						Assets:     map[string]*engine.Asset{},
 						BrokenLinks: map[string]*engine.BrokenLink{
 							"http://test.com/static/style.css": {
 								URL:        testURL(t, "http://test.com/static/style.css"),
 								StatusCode: 404,
-								Error:      nil,
 							},
 							"http://test.com/static/script.js": {
 								URL:        testURL(t, "http://test.com/static/script.js"),
 								StatusCode: 0,
-								Error:      errors.New("some error details"),
+								Error:      "some error details",
 							},
 						},
 						DiscoveredAt: testTime(t),
@@ -118,7 +111,7 @@ func TestFormatReport(t *testing.T) {
 						Status:       "error",
 						Assets:       map[string]*engine.Asset{},
 						BrokenLinks:  map[string]*engine.BrokenLink{},
-						Error:        errors.New("some error details"),
+						Error:        "some error details",
 						DiscoveredAt: testTime(t),
 					},
 				},

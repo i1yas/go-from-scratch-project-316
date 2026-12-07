@@ -176,7 +176,7 @@ func (e *Engine) processResults(results []result) ([]link, error) {
 				e.brokenLinks[v.key()] = &BrokenLink{
 					URL:        v.url,
 					StatusCode: v.statusCode,
-					Error:      v.err,
+					Error:      errorMessage(v.err),
 				}
 			}
 		case *unexpectedErrorResult:
@@ -196,7 +196,7 @@ func (e *Engine) processPageResult(page *pageResult) []link {
 		bl := &BrokenLink{
 			URL:        page.url,
 			StatusCode: page.statusCode,
-			Error:      page.err,
+			Error:      errorMessage(page.err),
 		}
 		e.brokenLinks[page.key()] = bl
 
@@ -521,7 +521,7 @@ func (e *Engine) generateReport() Report {
 				Type:       asset.typ,
 				StatusCode: asset.statusCode,
 				SizeBytes:  asset.sizeBytes,
-				Error:      asset.err,
+				Error:      errorMessage(asset.err),
 			}
 		}
 
@@ -530,7 +530,7 @@ func (e *Engine) generateReport() Report {
 			Depth:        page.depth,
 			HTTPStatus:   page.statusCode,
 			Status:       page.status,
-			Error:        page.err,
+			Error:        errorMessage(page.err),
 			SEO:          page.seo,
 			Assets:       assets,
 			BrokenLinks:  page.brokenLinks,
@@ -594,4 +594,12 @@ func (e *Engine) isExternalURL(u *url.URL) bool {
 
 func isContextError(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func errorMessage(err error) string {
+	if err != nil {
+		return err.Error()
+	}
+
+	return ""
 }
