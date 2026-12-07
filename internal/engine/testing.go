@@ -94,9 +94,9 @@ func requireBrokenLinksMatch(t *testing.T, want, got map[string]*BrokenLink) {
 
 	require.Equal(t, len(want), len(got), "amount of broken links")
 
-	for key := range want {
-		wantLink := want[key]
-		gotLink := got[key]
+	for key, wantLink := range want {
+		gotLink, ok := got[key]
+		require.Truef(t, ok, "broken link '%s' not found", key)
 
 		assert.Equal(t, wantLink.StatusCode, gotLink.StatusCode)
 		assert.ErrorIs(t, gotLink.Error, wantLink.Error)
