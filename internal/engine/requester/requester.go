@@ -81,6 +81,10 @@ func (r *Requester) PrepareRequest(
 // Do sends given [Request]
 func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, error) {
 	for {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+
 		delay := r.scheduleRequest()
 		r.waitDelay(ctx, delay)
 
