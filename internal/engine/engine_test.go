@@ -1065,7 +1065,7 @@ func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
 			},
 		},
 		{
-			name:        "not enough retires, record status",
+			name:        "not enough retries, record status",
 			serverFails: 4,
 			retries:     3,
 			wantCalls:   4,
@@ -1075,7 +1075,7 @@ func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
 			},
 		},
 		{
-			name:        "not enough retires, record error",
+			name:        "not enough retries, record error",
 			serverFails: 4,
 			retries:     3,
 			wantCalls:   4,
@@ -1176,7 +1176,7 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 			},
 		},
 		{
-			name:            "not enough retires, record status 500",
+			name:            "not enough retries, record status 500",
 			serverFails:     4,
 			retries:         3,
 			wantNestedCalls: 4,
@@ -1188,7 +1188,7 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 			},
 		},
 		{
-			name:            "not enough retires, record status 429",
+			name:            "not enough retries, record status 429",
 			serverFails:     4,
 			retries:         3,
 			wantNestedCalls: 4,
@@ -1200,7 +1200,7 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 			},
 		},
 		{
-			name:            "not enough retires, record error",
+			name:            "not enough retries, record error",
 			serverFails:     4,
 			retries:         3,
 			wantNestedCalls: 4,

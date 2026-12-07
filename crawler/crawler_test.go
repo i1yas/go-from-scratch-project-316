@@ -263,7 +263,7 @@ func TestAnalyze_InvalidOptions(t *testing.T) {
 			err: ErrInvalidDepth,
 		},
 		{
-			name: "invalid retires",
+			name: "invalid retries",
 			opts: Options{
 				URL:        testRootURL,
 				HTTPClient: &http.Client{},
