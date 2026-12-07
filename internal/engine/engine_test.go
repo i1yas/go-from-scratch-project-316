@@ -430,6 +430,9 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 
 			if tc.noSwitch {
 				errorTextFromStatusCode := func(statusCode int) string {
+					if statusCode == 0 {
+						return ""
+					}
 					return strings.ToLower(http.StatusText(statusCode))
 				}
 
@@ -446,6 +449,7 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 								"http://test.com/image.png": {
 									Type:       AssetTypeImage,
 									URL:        testURL(t, "http://test.com/image.png"),
+									Error:      errorTextFromStatusCode(tc.headStatus),
 									StatusCode: tc.headStatus,
 								},
 							},
@@ -664,6 +668,7 @@ func TestEngineAnalyze_LimitDepth(t *testing.T) {
 					"http://test.com/common.js": {
 						URL:        testURL(t, "http://test.com/common.js"),
 						Type:       AssetTypeScript,
+						Error:      "not found",
 						StatusCode: 404,
 					},
 				},
@@ -1442,6 +1447,7 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 					"http://test.com/image-3.png": {
 						URL:        testURL(t, "http://test.com/image-3.png"),
 						Type:       AssetTypeImage,
+						Error:      "not found",
 						StatusCode: 404,
 						SizeBytes:  0,
 					},
@@ -1454,6 +1460,7 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 					"https://external-service.io/broken.js": {
 						URL:        testURL(t, "https://external-service.io/broken.js"),
 						Type:       AssetTypeScript,
+						Error:      "internal server error",
 						StatusCode: 500,
 					},
 				},
@@ -2354,6 +2361,7 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 						"http://test.com/script.js": {
 							URL:        testURL(t, "http://test.com/script.js"),
 							Type:       AssetTypeImage,
+							Error:      "not found",
 							StatusCode: 404,
 						},
 					},

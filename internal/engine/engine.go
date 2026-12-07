@@ -522,7 +522,7 @@ func (e *Engine) generateReport() Report {
 				Type:       asset.typ,
 				StatusCode: asset.statusCode,
 				SizeBytes:  asset.sizeBytes,
-				Error:      errorMessage(asset.err),
+				Error:      asset.errorMessage(),
 			}
 		}
 

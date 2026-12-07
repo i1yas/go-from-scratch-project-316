@@ -17,6 +17,7 @@
                 {
                     "url": "[[BASE_URL]]/main.js",
                     "type": "script",
+                    "error": "not found",
                     "status_code": 404
                 }
             ],
