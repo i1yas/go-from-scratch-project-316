@@ -1899,7 +1899,19 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	pageContent := loadFixture(t, "well-formed-page.html")
+	pageContent := []byte(`
+	<html>
+		<head>
+			<title>Small page</title>
+		</head>
+		<body>
+			<a href="/working">Nested page</a>
+			<a href="/broken">Broken page</a>
+			
+			<img src="/image.png">
+		</body>
+	</html>
+	`)
 
 	reqStarted := make(chan struct{})
 
@@ -1925,6 +1937,7 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 
 			w.WriteHeader(http.StatusNotFound)
 		}},
+		"/image.png": {Status: 200, Body: make([]byte, 121)},
 		"/deep/nested": {Fn: func(_ http.ResponseWriter, _ *http.Request) {
 			reqStarted <- struct{}{}
 
@@ -1948,13 +1961,50 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 		got, err := e.Analyze(ctx)
 		require.ErrorIs(t, err, context.Canceled)
 
-		require.Equal(t, 2, len(got.Pages))
-		assert.Equal(t, "http://test.com", got.Pages[0].URL.String())
-		assert.Equal(t, "http://test.com/working", got.Pages[1].URL.String())
+		want := Report{
+			RootURL: testURL(t, "http://test.com"),
+			Depth:   5,
+			Pages: []PageReport{
+				{
+					URL:        testURL(t, "http://test.com"),
+					Depth:      0,
+					Status:     "ok",
+					HTTPStatus: 200,
+					SEO: PageSEO{
+						HasTitle: true,
+						Title:    "Small page",
+					},
+					Assets: map[string]*Asset{
+						"http://test.com/image.png": {
+							URL:        testURL(t, "http://test.com/image.png"),
+							Type:       AssetTypeImage,
+							StatusCode: 200,
+							SizeBytes:  121,
+						},
+					},
+					BrokenLinks: map[string]*BrokenLink{
+						"http://test.com/broken": {
+							URL:        testURL(t, "http://test.com/broken"),
+							StatusCode: 404,
+						},
+					},
+				},
+				{
+					URL:        testURL(t, "http://test.com/working"),
+					Depth:      1,
+					Status:     "ok",
+					HTTPStatus: 200,
+					BrokenLinks: map[string]*BrokenLink{
+						"http://test.com/deep/nested": {
+							URL:   testURL(t, "http://test.com/deep/nested"),
+							Error: context.Canceled,
+						},
+					},
+				},
+			},
+		}
 
-		gotBrokenLink, ok := got.Pages[0].BrokenLinks["http://test.com/broken"]
-		require.True(t, ok, "expected to find /broken in broken links")
-		require.Equal(t, 404, gotBrokenLink.StatusCode)
+		requireReportMatches(t, want, got)
 	})
 
 	// NOTE: waiting visits for 3 links: test.com/working, test.com/broken, example.com/home
