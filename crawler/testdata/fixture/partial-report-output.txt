@@ -16,7 +16,12 @@
               "has_h1": false
             },
             "assets": [],
-            "broken_links": [],
+            "broken_links": [
+                {
+                    "url": "http://test.com/link",
+                    "error": "[[BROKEN_LINK_ERROR]]"
+                }
+            ],
             "discovered_at": "2024-06-01T12:34:56Z"
         }
     ]

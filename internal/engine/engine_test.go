@@ -2070,6 +2070,12 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterSomeLinksCollected(t *testing
 					Depth:      1,
 					HTTPStatus: 200,
 					Status:     "ok",
+					BrokenLinks: map[string]*BrokenLink{
+						"http://test.com/deep/nested": {
+							URL:   testURL(t, "http://test.com/deep/nested"),
+							Error: context.DeadlineExceeded,
+						},
+					},
 				},
 			},
 		}
