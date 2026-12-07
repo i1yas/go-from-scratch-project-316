@@ -1286,6 +1286,74 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 	}
 }
 
+func TestEngineAnalyze_RetriesBackoff(t *testing.T) {
+	t.Run("without delay", func(t *testing.T) {
+		t.Parallel()
+
+		backoffBase := time.Millisecond * 30
+		slack := time.Millisecond * 5
+
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/": {Status: 429},
+		}, nil)
+
+		e, err := New(Options{
+			URL:         "http://test.com",
+			Retries:     3,
+			BackoffBase: backoffBase,
+			HTTPClient:  server.Client,
+		})
+		require.NoError(t, err)
+
+		got, err := e.Analyze(t.Context())
+		require.NoError(t, err)
+
+		require.Equal(t, 1, len(got.Pages))
+		require.Equal(t, 429, got.Pages[0].HTTPStatus)
+
+		gotDelays := server.DelaysBetweenRequests()
+		require.Equal(t, 3, len(gotDelays))
+
+		require.GreaterOrEqual(t, gotDelays[0], backoffBase-slack)
+		require.GreaterOrEqual(t, gotDelays[1], 2*backoffBase-slack)
+		require.GreaterOrEqual(t, gotDelays[2], 4*backoffBase-slack)
+	})
+
+	t.Run("delay overrides backoff base", func(t *testing.T) {
+		t.Parallel()
+
+		delay := time.Millisecond * 30
+		backoffBase := time.Millisecond * 10
+		slack := time.Millisecond * 5
+
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/": {Status: 429},
+		}, nil)
+
+		e, err := New(Options{
+			URL:         "http://test.com",
+			Retries:     3,
+			Delay:       delay,
+			BackoffBase: backoffBase,
+			HTTPClient:  server.Client,
+		})
+		require.NoError(t, err)
+
+		got, err := e.Analyze(t.Context())
+		require.NoError(t, err)
+
+		require.Equal(t, 1, len(got.Pages))
+		require.Equal(t, 429, got.Pages[0].HTTPStatus)
+
+		gotDelays := server.DelaysBetweenRequests()
+		require.Equal(t, 3, len(gotDelays))
+
+		require.GreaterOrEqual(t, gotDelays[0], delay-slack)
+		require.GreaterOrEqual(t, gotDelays[1], 2*delay-slack)
+		require.GreaterOrEqual(t, gotDelays[2], 4*delay-slack)
+	})
+}
+
 func TestEngineAnalyze_Assets(t *testing.T) {
 	pageContent := loadFixture(t, "page-with-assets.html")
 	nestedPageContent := []byte(`
