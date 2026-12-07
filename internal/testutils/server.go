@@ -200,6 +200,31 @@ func (ts *TestServer) MinDelayBetweenRequests(t *testing.T) time.Duration {
 	return minDelay
 }
 
+// DelaysBetweenRequests calculates delays between requests
+func (ts *TestServer) DelaysBetweenRequests() []time.Duration {
+	defer ts.mu.Unlock()
+
+	ts.mu.Lock()
+
+	if len(ts.calls) <= 1 {
+		return nil
+	}
+
+	delays := []time.Duration{}
+	lastT := ts.calls[0].time
+
+	for i := 1; i < len(ts.calls); i++ {
+		call := ts.calls[i]
+
+		delay := call.time.Sub(lastT)
+		delays = append(delays, delay)
+
+		lastT = call.time
+	}
+
+	return delays
+}
+
 func handleTestRequest(
 	t *testing.T,
 	mapper map[string]TestServerRoute,
