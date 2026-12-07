@@ -87,7 +87,12 @@ func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, er
 
 		result := r.attempt(ctx, &request)
 		if result.needRetry {
+			if err := closeBody(result.resp); err != nil {
+				return nil, err
+			}
+
 			r.waitDelay(ctx, result.retryBackoff)
+
 			continue
 		}
 
@@ -109,7 +114,8 @@ func (r *Requester) attempt(ctx context.Context, request *Request) attemptResult
 	resp, err := r.client.Do(request.httpReq)
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return attemptResult{
-			err: err,
+			resp: resp,
+			err:  err,
 		}
 	}
 
@@ -118,6 +124,7 @@ func (r *Requester) attempt(ctx context.Context, request *Request) attemptResult
 
 		return attemptResult{
 			needRetry: true,
+			resp:      resp,
 		}
 	}
 
@@ -129,6 +136,7 @@ func (r *Requester) attempt(ctx context.Context, request *Request) attemptResult
 		return attemptResult{
 			needRetry:    true,
 			retryBackoff: r.backoff(request.attempt),
+			resp:         resp,
 		}
 	}
 
@@ -248,4 +256,12 @@ func isRetriableError(err error) bool {
 		errors.Is(err, syscall.ECONNABORTED) ||
 		errors.Is(err, syscall.EPIPE) ||
 		errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+func closeBody(resp *http.Response) error {
+	if resp != nil && resp.Body != nil {
+		return resp.Body.Close()
+	}
+
+	return nil
 }
