@@ -85,30 +85,56 @@ func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, er
 			return nil, ctx.Err()
 		}
 
-		delay := r.scheduleRequest()
-		r.waitDelay(ctx, delay)
-
-		resp, err := r.client.Do(request.httpReq)
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return nil, err
-		}
-
-		if resp != nil && request.shouldSwitchMethod(resp) {
-			request.switchMethod()
+		result := r.attempt(ctx, &request)
+		if result.needRetry {
+			r.waitDelay(ctx, result.retryBackoff)
 			continue
 		}
 
-		retriesLeft := r.retries - request.attempt
+		return result.resp, result.err
+	}
+}
 
-		if retriesLeft > 0 && isRetriableResponse(resp, err) {
-			request.attempt++
+type attemptResult struct {
+	needRetry    bool
+	retryBackoff time.Duration
+	resp         *http.Response
+	err          error
+}
 
-			r.waitDelay(ctx, r.backoff(request.attempt))
+func (r *Requester) attempt(ctx context.Context, request *Request) attemptResult {
+	delay := r.scheduleRequest()
+	r.waitDelay(ctx, delay)
 
-			continue
+	resp, err := r.client.Do(request.httpReq)
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return attemptResult{
+			err: err,
 		}
+	}
 
-		return resp, err
+	if resp != nil && request.shouldSwitchMethod(resp) {
+		request.switchMethod()
+
+		return attemptResult{
+			needRetry: true,
+		}
+	}
+
+	retriesLeft := r.retries - request.attempt
+
+	if retriesLeft > 0 && isRetriableResponse(resp, err) {
+		request.attempt++
+
+		return attemptResult{
+			needRetry:    true,
+			retryBackoff: r.backoff(request.attempt),
+		}
+	}
+
+	return attemptResult{
+		resp: resp,
+		err:  err,
 	}
 }
 
