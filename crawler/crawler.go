@@ -55,6 +55,7 @@ func Analyze(ctx context.Context, opts Options) ([]byte, error) {
 		Depth:       opts.Depth,
 		Retries:     opts.Retries,
 		Delay:       opts.Delay,
+		BackoffBase: time.Millisecond * 50,
 		Timeout:     opts.Timeout,
 		UserAgent:   opts.UserAgent,
 		Concurrency: opts.Concurrency,
