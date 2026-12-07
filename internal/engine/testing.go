@@ -37,7 +37,7 @@ func requirePagesMatch(t *testing.T, want, got []PageReport) {
 
 		assert.Equal(t, wantPage.URL, gotPage.URL, "url")
 		assert.Equal(t, wantPage.Depth, gotPage.Depth, "depth")
-		assert.Contains(t, gotPage.Error, wantPage.Error)
+		assertErrorMessageContains(t, gotPage.Error, wantPage.Error)
 		assert.Equal(t, wantPage.HTTPStatus, gotPage.HTTPStatus, "http status")
 		assert.Equal(t, wantPage.Status, gotPage.Status, "status")
 		assert.Equal(t, wantPage.SEO, gotPage.SEO, "seo")
@@ -84,7 +84,7 @@ func requireAssetsMatch(t *testing.T, want, got map[string]*Asset) {
 		assert.Equal(t, wantAsset.Type, gotAsset.Type, "asset type")
 		assert.Equal(t, wantAsset.StatusCode, gotAsset.StatusCode, "status")
 		assert.Equal(t, wantAsset.SizeBytes, gotAsset.SizeBytes, "size bytes")
-		assert.Contains(t, gotAsset.Error, wantAsset.Error, "error")
+		assertErrorMessageContains(t, gotAsset.Error, wantAsset.Error)
 		require.Equal(t, wantAsset.URL.String(), gotAsset.URL.String(), "url")
 	}
 }
@@ -99,8 +99,17 @@ func requireBrokenLinksMatch(t *testing.T, want, got map[string]*BrokenLink) {
 		require.Truef(t, ok, "broken link '%s' not found", key)
 
 		assert.Equal(t, wantLink.StatusCode, gotLink.StatusCode)
-		assert.Contains(t, gotLink.Error, wantLink.Error)
+		assertErrorMessageContains(t, gotLink.Error, wantLink.Error)
 		require.Equal(t, wantLink.URL, gotLink.URL)
+	}
+}
+
+func assertErrorMessageContains(t *testing.T, errMessage, contains string) {
+	if contains != "" {
+		assert.NotEmpty(t, errMessage, "error message is empty")
+		assert.Contains(t, errMessage, contains)
+	} else {
+		assert.Empty(t, errMessage, "error message is not empty")
 	}
 }
 
