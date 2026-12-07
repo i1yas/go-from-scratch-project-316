@@ -23,10 +23,12 @@
             "broken_links": [
                 {
                     "url":         "[[BASE_URL]]/about",
+                    "error": "internal server error",
                     "status_code": 500
                 },
                 {
                     "url": "[[BASE_URL]]/main.js",
+                    "error": "not found",
                     "status_code": 404
                 }
             ]

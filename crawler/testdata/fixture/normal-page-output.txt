@@ -18,10 +18,12 @@
       "broken_links": [
         {
           "url": "https://example.com/broken",
+          "error": "internal server error",
           "status_code": 500
         },
         {
           "url": "https://example.com/missing",
+          "error": "not found",
           "status_code": 404
         }
       ],

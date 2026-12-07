@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -52,10 +53,12 @@ func TestEngineAnalyze_WellFormedPage(t *testing.T) {
 				BrokenLinks: map[string]*BrokenLink{
 					"http://test.com/broken": {
 						URL:        testURL(t, "http://test.com/broken"),
+						Error:      "internal server error",
 						StatusCode: 500,
 					},
 					"https://example.com/page?param1=x&param2=y": {
 						URL:        testURL(t, "https://example.com/page?param1=x&param2=y"),
+						Error:      "not found",
 						StatusCode: 404,
 					},
 				},
@@ -339,7 +342,7 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 		},
 		{
 			name:       "no switch on 500",
-			headStatus: 402,
+			headStatus: 500,
 			noSwitch:   true,
 		},
 		{
@@ -426,6 +429,10 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 			require.NoError(t, err)
 
 			if tc.noSwitch {
+				errorTextFromStatusCode := func(statusCode int) string {
+					return strings.ToLower(http.StatusText(statusCode))
+				}
+
 				wantReportNoSwitch := Report{
 					RootURL: testURL(t, "http://test.com"),
 					Depth:   1,
@@ -445,10 +452,12 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 							BrokenLinks: map[string]*BrokenLink{
 								"http://test.com/nested": {
 									URL:        testURL(t, "http://test.com/nested"),
+									Error:      errorTextFromStatusCode(tc.headStatus),
 									StatusCode: tc.headStatus,
 								},
 								"http://test.com/image.png": {
 									URL:        testURL(t, "http://test.com/image.png"),
+									Error:      errorTextFromStatusCode(tc.headStatus),
 									StatusCode: tc.headStatus,
 								},
 							},
@@ -515,14 +524,17 @@ func TestEngineAnalyze_PagesFetchedOnce(t *testing.T) {
 		BrokenLinks: map[string]*BrokenLink{
 			"http://test.com/broken": {
 				URL:        testURL(t, "http://test.com/broken"),
+				Error:      "internal server error",
 				StatusCode: 500,
 			},
 			"https://example.com/home": {
 				URL:        testURL(t, "https://example.com/home"),
+				Error:      "not found",
 				StatusCode: 404,
 			},
 			"https://example.com/page?param1=x&param2=y": {
 				URL:        testURL(t, "https://example.com/page?param1=x&param2=y"),
+				Error:      "not found",
 				StatusCode: 404,
 			},
 		},
@@ -658,10 +670,12 @@ func TestEngineAnalyze_LimitDepth(t *testing.T) {
 				BrokenLinks: map[string]*BrokenLink{
 					"http://test.com/broken": {
 						URL:        testURL(t, "http://test.com/broken"),
+						Error:      "not found",
 						StatusCode: 404,
 					},
 					"http://test.com/common.js": {
 						URL:        testURL(t, "http://test.com/common.js"),
+						Error:      "not found",
 						StatusCode: 404,
 					},
 				},
@@ -1450,10 +1464,12 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 					},
 					"http://test.com/image-3.png": {
 						URL:        testURL(t, "http://test.com/image-3.png"),
+						Error:      "not found",
 						StatusCode: 404,
 					},
 					"https://external-service.io/broken.js": {
 						URL:        testURL(t, "https://external-service.io/broken.js"),
+						Error:      "internal server error",
 						StatusCode: 500,
 					},
 				},
@@ -1640,6 +1656,7 @@ func TestEngineAnalyze_BrokenLinks(t *testing.T) {
 					},
 					"http://test.com/broken-2": {
 						URL:        testURL(t, "http://test.com/broken-2"),
+						Error:      "internal server error",
 						StatusCode: 500,
 					},
 				},
@@ -1652,6 +1669,7 @@ func TestEngineAnalyze_BrokenLinks(t *testing.T) {
 				BrokenLinks: map[string]*BrokenLink{
 					"http://test.com/broken-2": {
 						URL:        testURL(t, "http://test.com/broken-2"),
+						Error:      "internal server error",
 						StatusCode: 500,
 					},
 				},
@@ -1981,6 +1999,7 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 					BrokenLinks: map[string]*BrokenLink{
 						"http://test.com/broken": {
 							URL:        testURL(t, "http://test.com/broken"),
+							Error:      "not found",
 							StatusCode: 404,
 						},
 					},
@@ -2107,6 +2126,7 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterSomeLinksCollected(t *testing
 					BrokenLinks: map[string]*BrokenLink{
 						"http://test.com/broken": {
 							URL:        testURL(t, "http://test.com/broken"),
+							Error:      "not found",
 							StatusCode: 404,
 						},
 					},
@@ -2340,6 +2360,7 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 					BrokenLinks: map[string]*BrokenLink{
 						"http://test.com/script.js": {
 							URL:        testURL(t, "http://test.com/script.js"),
+							Error:      "not found",
 							StatusCode: 404,
 						},
 					},
