@@ -19,6 +19,7 @@ type Requester struct {
 	retries     int
 	delay       time.Duration
 	backoffBase time.Duration
+	timeout     time.Duration
 	userAgent   string
 	client      *http.Client
 	clock       func() time.Time
@@ -41,15 +42,13 @@ type Options struct {
 
 // NewRequester creates configured [Requester]
 func NewRequester(opts Options) *Requester {
-	client := opts.Client
-	client.Timeout = opts.Timeout
-
 	return &Requester{
 		retries:     opts.Retries,
 		delay:       opts.Delay,
 		backoffBase: opts.BackoffBase,
+		timeout:     opts.Timeout,
 		userAgent:   opts.UserAgent,
-		client:      client,
+		client:      opts.Client,
 		clock:       opts.Clock,
 
 		mu: &sync.Mutex{},
@@ -111,7 +110,12 @@ func (r *Requester) attempt(ctx context.Context, request *Request) attemptResult
 	delay := r.scheduleRequest()
 	r.waitDelay(ctx, delay)
 
-	resp, err := r.client.Do(request.httpReq)
+	attemptCtx, cancel := contextWithOptionalTimeout(ctx, r.timeout)
+	defer cancel()
+
+	httpReq := request.httpReq.WithContext(attemptCtx)
+
+	resp, err := r.client.Do(httpReq)
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return attemptResult{
 			resp: resp,
@@ -264,4 +268,12 @@ func closeBody(resp *http.Response) error {
 	}
 
 	return nil
+}
+
+func contextWithOptionalTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if timeout > 0 {
+		return context.WithTimeout(ctx, timeout)
+	}
+
+	return ctx, func() {}
 }
