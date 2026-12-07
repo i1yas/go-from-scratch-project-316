@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -429,13 +428,6 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 			require.NoError(t, err)
 
 			if tc.noSwitch {
-				errorTextFromStatusCode := func(statusCode int) string {
-					if statusCode == 0 {
-						return ""
-					}
-					return strings.ToLower(http.StatusText(statusCode))
-				}
-
 				wantReportNoSwitch := Report{
 					RootURL: testURL(t, "http://test.com"),
 					Depth:   1,

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -160,4 +161,12 @@ func testURL(t *testing.T, rawURL string) *url.URL {
 	require.NoError(t, err)
 
 	return u
+}
+
+func errorTextFromStatusCode(statusCode int) string {
+	if statusCode == 0 {
+		return ""
+	}
+
+	return strings.ToLower(http.StatusText(statusCode))
 }
