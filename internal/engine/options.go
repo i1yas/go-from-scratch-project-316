@@ -12,6 +12,7 @@ var (
 	ErrInvalidDepth          = errors.New("invalid depth value")
 	ErrInvalidRetries        = errors.New("invalid retries value")
 	ErrInvalidDelay          = errors.New("invalid delay")
+	ErrInvalidBackoffBase    = errors.New("invalid backoff base")
 	ErrInvalidTimeout        = errors.New("invalid timeout")
 	ErrInvalidConcurrency    = errors.New("invalid concurrency value")
 	ErrHTTPClientNotProvided = errors.New("http client not provided")
@@ -23,6 +24,7 @@ type Options struct {
 	Depth       int
 	Retries     int
 	Delay       time.Duration
+	BackoffBase time.Duration
 	Timeout     time.Duration
 	UserAgent   string
 	Concurrency int
@@ -46,6 +48,10 @@ func validateOptions(opts Options) error {
 
 	if opts.Delay < time.Duration(0) {
 		return fmt.Errorf("%w: negative duration %s", ErrInvalidDelay, opts.Delay)
+	}
+
+	if opts.BackoffBase < time.Duration(0) {
+		return fmt.Errorf("%w: negative backoff base %s", ErrInvalidBackoffBase, opts.BackoffBase)
 	}
 
 	if opts.Timeout < time.Duration(0) {

@@ -57,12 +57,13 @@ func New(opts Options) (*Engine, error) {
 	}
 
 	reqstr := requester.NewRequester(requester.Options{
-		Retries:   opts.Retries,
-		Delay:     opts.Delay,
-		UserAgent: opts.UserAgent,
-		Timeout:   opts.Timeout,
-		Client:    opts.HTTPClient,
-		Clock:     opts.Clock,
+		Retries:     opts.Retries,
+		Delay:       opts.Delay,
+		BackoffBase: opts.BackoffBase,
+		UserAgent:   opts.UserAgent,
+		Timeout:     opts.Timeout,
+		Client:      opts.HTTPClient,
+		Clock:       opts.Clock,
 	})
 
 	return &Engine{

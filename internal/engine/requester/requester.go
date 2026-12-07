@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -15,24 +16,27 @@ import (
 // Requester performs requests with retries and delays, can switch method on error
 // Uses given [http.Client]
 type Requester struct {
-	retries   int
-	delay     time.Duration
-	userAgent string
-	client    *http.Client
-	clock     func() time.Time
+	retries     int
+	delay       time.Duration
+	backoffBase time.Duration
+	userAgent   string
+	client      *http.Client
+	clock       func() time.Time
 
-	nextRequestTime *time.Time
-	mu              *sync.Mutex
+	nextPlannedRequest *time.Time
+	mu                 *sync.Mutex
 }
 
 // Options contains options for [Requester]
 type Options struct {
-	Retries   int
-	Delay     time.Duration
-	UserAgent string
-	Timeout   time.Duration
-	Client    *http.Client
-	Clock     func() time.Time
+	Retries     int
+	Delay       time.Duration
+	UserAgent   string
+	Timeout     time.Duration
+	BackoffBase time.Duration
+	MaxBackoff  time.Duration
+	Client      *http.Client
+	Clock       func() time.Time
 }
 
 // NewRequester creates configured [Requester]
@@ -41,11 +45,12 @@ func NewRequester(opts Options) *Requester {
 	client.Timeout = opts.Timeout
 
 	return &Requester{
-		retries:   opts.Retries,
-		delay:     opts.Delay,
-		userAgent: opts.UserAgent,
-		client:    client,
-		clock:     opts.Clock,
+		retries:     opts.Retries,
+		delay:       opts.Delay,
+		backoffBase: opts.BackoffBase,
+		userAgent:   opts.UserAgent,
+		client:      client,
+		clock:       opts.Clock,
 
 		mu: &sync.Mutex{},
 	}
@@ -75,11 +80,9 @@ func (r *Requester) PrepareRequest(
 
 // Do sends given [Request]
 func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, error) {
-	retiresLeft := r.retries
-
 	for {
 		delay := r.scheduleRequest()
-		r.waitRequestDelay(ctx, delay)
+		r.waitDelay(ctx, delay)
 
 		resp, err := r.client.Do(request.httpReq)
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -91,8 +94,13 @@ func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, er
 			continue
 		}
 
-		if retiresLeft > 0 && isRetriableResponse(resp, err) {
-			retiresLeft--
+		retriesLeft := r.retries - request.attempt
+
+		if retriesLeft > 0 && isRetriableResponse(resp, err) {
+			request.attempt++
+
+			r.waitDelay(ctx, r.backoff(request.attempt))
+
 			continue
 		}
 
@@ -106,26 +114,30 @@ func (r *Requester) scheduleRequest() time.Duration {
 
 	t := r.clock()
 
-	if r.nextRequestTime == nil {
-		r.nextRequestTime = &t
+	if r.nextPlannedRequest == nil {
+		r.nextPlannedRequest = &t
 		return time.Duration(0)
 	}
 
-	tillNextRequest := r.clock().Sub(*r.nextRequestTime)
+	tillNextRequest := r.clock().Sub(*r.nextPlannedRequest)
 	delay := r.delay - tillNextRequest
 
 	if delay <= 0 {
-		r.nextRequestTime = &t
+		r.nextPlannedRequest = &t
 		return time.Duration(0)
 	}
 
 	t = t.Add(delay)
-	r.nextRequestTime = &t
+	r.nextPlannedRequest = &t
 
 	return delay
 }
 
-func (r *Requester) waitRequestDelay(ctx context.Context, delay time.Duration) {
+func (r *Requester) waitDelay(ctx context.Context, delay time.Duration) {
+	if delay <= 0 {
+		return
+	}
+
 	select {
 	case <-time.After(delay):
 		return
@@ -134,11 +146,27 @@ func (r *Requester) waitRequestDelay(ctx context.Context, delay time.Duration) {
 	}
 }
 
+func (r *Requester) backoff(attempt int) time.Duration {
+	if attempt == 0 {
+		return 0
+	}
+
+	base := r.backoffBase
+	if r.delay > 0 {
+		base = r.delay
+	}
+
+	k := math.Pow(2, float64(attempt-1))
+
+	return base * time.Duration(k)
+}
+
 // Request contains prepared request
 type Request struct {
 	method    string
 	altMethod string
 	httpReq   *http.Request
+	attempt   int
 }
 
 var switchMethodOnStatusMapper = map[int]struct{}{
