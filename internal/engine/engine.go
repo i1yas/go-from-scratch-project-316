@@ -135,23 +135,27 @@ func (e *Engine) processLinksBatch(ctx context.Context, links []link) []result {
 		})
 	}
 
+	jobsCount := 0
+
 	for _, l := range links {
+		if ctx.Err() != nil {
+			break
+		}
+
 		jobs <- l
+
+		jobsCount++
 	}
 
 	close(jobs)
 
-	for range len(links) {
-		select {
-		case r, ok := <-resultsCh:
-			if !ok {
-				return results
-			}
-
-			results = append(results, r)
-		case <-ctx.Done():
+	for range jobsCount {
+		r, ok := <-resultsCh
+		if !ok {
 			return results
 		}
+
+		results = append(results, r)
 	}
 
 	return results
@@ -287,12 +291,7 @@ func (e *Engine) worker(ctx context.Context, params workerParams) {
 
 		r := e.analyzeLink(ctx, linkToAnalyze)
 
-		select {
-		case results <- r:
-			continue
-		case <-ctx.Done():
-			return
-		}
+		results <- r
 	}
 }
 
