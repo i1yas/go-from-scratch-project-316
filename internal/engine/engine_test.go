@@ -2351,6 +2351,15 @@ func TestEngine_InvalidOptions(t *testing.T) {
 			err: ErrInvalidDelay,
 		},
 		{
+			name: "invalid backoff base",
+			opts: Options{
+				URL:         "http://test.com",
+				BackoffBase: -time.Second,
+				HTTPClient:  &http.Client{},
+			},
+			err: ErrInvalidBackoffBase,
+		},
+		{
 			name: "invalid timeout",
 			opts: Options{
 				URL:        "http://test.com",
