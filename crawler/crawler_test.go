@@ -119,6 +119,40 @@ func TestAnalyze_Indent(t *testing.T) {
 
 		require.Equal(t, wantRaw.String(), string(gotRaw))
 	})
+
+	t.Run("indent does not change content", func(t *testing.T) {
+		fixedTime := time.Now()
+		clock := func() time.Time { return fixedTime }
+
+		gotRawWithoutIndent, err := Analyze(t.Context(), Options{
+			URL:        testRootURL,
+			IndentJSON: false,
+			HTTPClient: server.Client,
+			Clock:      clock,
+		})
+		require.NoError(t, err)
+
+		gotRawWithIndent, err := Analyze(t.Context(), Options{
+			URL:        testRootURL,
+			IndentJSON: true,
+			HTTPClient: server.Client,
+			Clock:      clock,
+		})
+		require.NoError(t, err)
+
+		var (
+			gotWithoutIndent Report
+			gotWithIndent    Report
+		)
+
+		err = json.Unmarshal(gotRawWithoutIndent, &gotWithoutIndent)
+		require.NoError(t, err)
+
+		err = json.Unmarshal(gotRawWithIndent, &gotWithIndent)
+		require.NoError(t, err)
+
+		require.Equal(t, gotWithoutIndent, gotWithIndent)
+	})
 }
 
 func TestAnalyze_NetworkError(t *testing.T) {
