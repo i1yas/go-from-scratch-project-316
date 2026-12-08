@@ -36,9 +36,10 @@ type call struct {
 
 // TestServer is test server that uses [httptest.Server] under the hood and collects metrics
 type TestServer struct {
-	Client *http.Client
-	calls  []call
-	mu     *sync.Mutex
+	Client     *http.Client
+	calls      []call
+	mu         *sync.Mutex
+	requestsWG sync.WaitGroup
 }
 
 // SetupTestServer creates and sets up [TestServer]
@@ -55,6 +56,8 @@ func SetupTestServer(
 	}
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		server.requestsWG.Add(1)
+
 		reqT := time.Now()
 
 		defer func() {
@@ -66,6 +69,8 @@ func SetupTestServer(
 				time:   reqT,
 			})
 			server.mu.Unlock()
+
+			server.requestsWG.Done()
 		}()
 
 		if r.Host != host {
@@ -223,6 +228,11 @@ func (ts *TestServer) DelaysBetweenRequests() []time.Duration {
 	}
 
 	return delays
+}
+
+// WaitPendingRequests waits request handlers that started before call and are still running
+func (ts *TestServer) WaitPendingRequests() {
+	ts.requestsWG.Wait()
 }
 
 func handleTestRequest(
