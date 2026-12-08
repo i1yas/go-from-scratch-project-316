@@ -30,11 +30,11 @@ type Engine struct {
 	reqstr *requester.Requester
 	clock  func() time.Time
 
-	assets               map[string]*assetResult
-	brokenLinks          map[string]*BrokenLink
-	assetToParentsMapper map[string][]*pageResult
-	pageToParentsMapper  map[string][]*pageResult
-	visitedLinks         map[string]bool
+	assets              map[string]*assetResult
+	brokenLinks         map[string]*BrokenLink
+	assetToLinksMapper  map[string][]link
+	pageToParentsMapper map[string][]*pageResult
+	visitedLinks        map[string]bool
 }
 
 // New constructs new crawler engine
@@ -74,11 +74,11 @@ func New(opts Options) (*Engine, error) {
 		reqstr:      reqstr,
 		clock:       opts.Clock,
 
-		assets:               map[string]*assetResult{},
-		brokenLinks:          map[string]*BrokenLink{},
-		assetToParentsMapper: map[string][]*pageResult{},
-		pageToParentsMapper:  map[string][]*pageResult{},
-		visitedLinks:         map[string]bool{},
+		assets:              map[string]*assetResult{},
+		brokenLinks:         map[string]*BrokenLink{},
+		assetToLinksMapper:  map[string][]link{},
+		pageToParentsMapper: map[string][]*pageResult{},
+		visitedLinks:        map[string]bool{},
 	}, nil
 }
 
@@ -210,7 +210,7 @@ func (e *Engine) processPageResult(page *pageResult) []link {
 
 			switch l.typ {
 			case assetLink:
-				e.assetToParentsMapper[linkURL] = append(e.assetToParentsMapper[linkURL], page)
+				e.assetToLinksMapper[linkURL] = append(e.assetToLinksMapper[linkURL], l)
 			case pageLink:
 				e.pageToParentsMapper[linkURL] = append(e.pageToParentsMapper[linkURL], page)
 			}
@@ -229,14 +229,20 @@ func (e *Engine) processPageResult(page *pageResult) []link {
 }
 
 func (e *Engine) attachAssetsToPages() {
-	for assetURL, pagesWithAsset := range e.assetToParentsMapper {
-		asset, ok := e.assets[assetURL]
+	for assetURL, linksWithAsset := range e.assetToLinksMapper {
+		cachedAsset, ok := e.assets[assetURL]
 		if !ok {
 			continue
 		}
 
-		for _, p := range pagesWithAsset {
-			p.assets[assetURL] = asset
+		for _, assetLink := range linksWithAsset {
+			if assetLink.parent == nil {
+				continue
+			}
+
+			asset := *cachedAsset
+			asset.typ = assetTypeFromLink(assetLink)
+			assetLink.parent.assets[assetURL] = &asset
 		}
 	}
 }
@@ -253,14 +259,18 @@ func (e *Engine) attachBrokenLinksToPages() {
 		}
 	}
 
-	for assetURL, pagesWithAsset := range e.assetToParentsMapper {
+	for assetURL, pagesWithAsset := range e.assetToLinksMapper {
 		bl, isBroken := e.brokenLinks[assetURL]
 		if !isBroken {
 			continue
 		}
 
-		for _, p := range pagesWithAsset {
-			p.brokenLinks[assetURL] = bl
+		for _, assetLink := range pagesWithAsset {
+			if assetLink.parent == nil {
+				continue
+			}
+
+			assetLink.parent.brokenLinks[assetURL] = bl
 		}
 	}
 }
