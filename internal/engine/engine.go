@@ -548,7 +548,7 @@ func (e *Engine) generateReport() Report {
 }
 
 func (e *Engine) checkURL(ctx context.Context, u *url.URL) (*http.Response, error) {
-	req, err := e.reqstr.PrepareRequest(ctx, "HEAD", "GET", u)
+	req, err := e.reqstr.PrepareRequest("HEAD", "GET", u)
 	if err != nil {
 		return nil, err
 	}
@@ -563,7 +563,7 @@ func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResp *http.Respon
 		return checkResp, nil
 	}
 
-	req, err := e.reqstr.PrepareRequest(ctx, "GET", "", u)
+	req, err := e.reqstr.PrepareRequest("GET", "", u)
 	if err != nil {
 		return nil, err
 	}

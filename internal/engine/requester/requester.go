@@ -57,11 +57,10 @@ func NewRequester(opts Options) *Requester {
 
 // PrepareRequest create configured [Request]
 func (r *Requester) PrepareRequest(
-	ctx context.Context,
 	method, altMethod string,
 	u *url.URL,
 ) (Request, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
+	httpReq, err := http.NewRequest(method, u.String(), nil)
 	if err != nil {
 		return Request{}, err
 	}
