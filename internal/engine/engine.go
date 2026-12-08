@@ -259,13 +259,13 @@ func (e *Engine) attachBrokenLinksToPages() {
 		}
 	}
 
-	for assetURL, pagesWithAsset := range e.assetToLinksMapper {
+	for assetURL, linksWithAsset := range e.assetToLinksMapper {
 		bl, isBroken := e.brokenLinks[assetURL]
 		if !isBroken {
 			continue
 		}
 
-		for _, assetLink := range pagesWithAsset {
+		for _, assetLink := range linksWithAsset {
 			if assetLink.parent == nil {
 				continue
 			}
