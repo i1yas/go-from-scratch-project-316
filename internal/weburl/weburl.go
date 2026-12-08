@@ -13,6 +13,7 @@ var (
 	ErrFailedToParse                = errors.New("failed to parse")
 	ErrFailedToConvertDomainToASCII = errors.New("failed to convert domain to ASCII")
 	ErrUnsupportedProtocol          = errors.New("unsupported protocol")
+	ErrMissingHost                  = errors.New("missing host")
 )
 
 // Parse parses, validates and noramlizes raw URL
@@ -79,6 +80,10 @@ func validateURL(u *url.URL) error {
 		break
 	default:
 		return fmt.Errorf("%w '%s'", ErrUnsupportedProtocol, u.Scheme)
+	}
+
+	if u.Host == "" {
+		return ErrMissingHost
 	}
 
 	return nil

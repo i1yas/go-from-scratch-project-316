@@ -84,6 +84,11 @@ func TestParse(t *testing.T) {
 			err:   ErrUnsupportedProtocol,
 		},
 		{
+			name:  "invalid url with no host",
+			input: "http://",
+			err:   ErrMissingHost,
+		},
+		{
 			name:  "failed to convert domain to ASCII",
 			input: "http://" + string([]byte{255, 255, 255}),
 			err:   ErrFailedToConvertDomainToASCII,
