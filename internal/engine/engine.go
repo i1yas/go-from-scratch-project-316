@@ -277,14 +277,8 @@ func (e *Engine) worker(ctx context.Context, params workerParams) {
 	for {
 		var linkToAnalyze link
 
-		select {
-		case l, ok := <-jobs:
-			if !ok {
-				return
-			}
-
-			linkToAnalyze = l
-		case <-ctx.Done():
+		linkToAnalyze, ok := <-jobs
+		if !ok {
 			return
 		}
 
