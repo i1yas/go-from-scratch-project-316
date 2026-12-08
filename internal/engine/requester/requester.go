@@ -111,11 +111,13 @@ func (r *Requester) attempt(ctx context.Context, request *Request) attemptResult
 	r.waitDelay(ctx, delay)
 
 	attemptCtx, cancel := contextWithOptionalTimeout(ctx, r.timeout)
-	defer cancel()
 
 	httpReq := request.httpReq.WithContext(attemptCtx)
 
 	resp, err := r.client.Do(httpReq)
+
+	wrapBody(resp, cancel)
+
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return attemptResult{
 			resp: resp,
