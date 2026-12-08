@@ -1563,6 +1563,82 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 	assert.Equal(t, 0, server.CallsCountToRoute("GET", "external-service.io/broken.js"))
 }
 
+func TestEngineAnalyze_AssetsWithDifferentSource(t *testing.T) {
+	rootPageContent := []byte(`
+	<html>
+	<body>
+		<a href="/nested">Nested</a>
+		
+		<script src="/style.css"></script>
+	</body>
+	</html>
+	`)
+
+	nestedPageContent := []byte(`
+	<html>
+	<head>
+		<link rel="stylesheet" href="/style.css">
+	</head>
+	</html>
+	`)
+
+	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+		"/":          {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+		"/nested":    {Status: 200, Body: nestedPageContent, ContentType: "text/html"},
+		"/style.css": {Status: 200},
+	}, nil)
+
+	e, err := New(Options{
+		URL:        "http://test.com",
+		Depth:      2,
+		HTTPClient: server.Client,
+	})
+	require.NoError(t, err)
+
+	want := Report{
+		RootURL: testURL(t, "http://test.com"),
+		Depth:   2,
+		Pages: []PageReport{
+			{
+				URL:        testURL(t, "http://test.com"),
+				Depth:      0,
+				HTTPStatus: 200,
+				Status:     "ok",
+				Assets: map[string]*Asset{
+					"http://test.com/style.css": {
+						URL:        testURL(t, "http://test.com/style.css"),
+						Type:       AssetTypeScript,
+						StatusCode: 200,
+						SizeBytes:  0,
+					},
+				},
+			},
+			{
+				URL:        testURL(t, "http://test.com/nested"),
+				Depth:      1,
+				HTTPStatus: 200,
+				Status:     "ok",
+				Assets: map[string]*Asset{
+					"http://test.com/style.css": {
+						URL:        testURL(t, "http://test.com/style.css"),
+						Type:       AssetTypeStyle,
+						StatusCode: 200,
+						SizeBytes:  0,
+					},
+				},
+			},
+		},
+	}
+
+	got, err := e.Analyze(t.Context())
+	require.NoError(t, err)
+
+	requireReportMatches(t, want, got)
+
+	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/style.css"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/style.css"))
+}
+
 func TestEngineAnalyze_AssetErrorDuringBodyRead(t *testing.T) {
 	pageContent := []byte(`
 	<html>
