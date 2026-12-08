@@ -66,7 +66,7 @@ func BuildCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "hexlet-go-crawler",
 		Usage:     "analyze a website structure",
-		UsageText: "hexlet-go-crawler [global options] command [command options] <url>",
+		UsageText: "hexlet-go-crawler [global options] <url>",
 		Arguments: []cli.Argument{
 			&cli.StringArg{
 				Name:      "url",
