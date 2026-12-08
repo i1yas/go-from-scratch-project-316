@@ -1040,6 +1040,52 @@ func TestEngineAnalyze_Timeout(t *testing.T) {
 
 		requireReportMatches(t, want, got)
 	})
+
+	t.Run("enough time", func(t *testing.T) {
+		const mb = 1024 * 1024
+
+		pageContent := generatePageWithLinks([]string{"/nested"})
+
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/":       {Status: 200, Body: pageContent, ContentType: "text/html"},
+			"/nested": {Status: 200, Body: make([]byte, mb), ContentType: "text/html"},
+		}, nil)
+
+		e, err := New(Options{
+			URL:        "http://test.com",
+			Depth:      5,
+			Timeout:    time.Second * 5,
+			HTTPClient: server.Client,
+		})
+		require.NoError(t, err)
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+		defer cancel()
+
+		got, err := e.Analyze(ctx)
+		require.NoError(t, err)
+
+		want := Report{
+			RootURL: testURL(t, "http://test.com"),
+			Depth:   5,
+			Pages: []PageReport{
+				{
+					URL:        testURL(t, "http://test.com"),
+					Depth:      0,
+					HTTPStatus: 200,
+					Status:     "ok",
+				},
+				{
+					URL:        testURL(t, "http://test.com/nested"),
+					Depth:      1,
+					HTTPStatus: 200,
+					Status:     "ok",
+				},
+			},
+		}
+
+		requireReportMatches(t, want, got)
+	})
 }
 
 func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
