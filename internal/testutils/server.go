@@ -181,6 +181,10 @@ func (ts *TestServer) MinDelayBetweenRequests(t *testing.T) time.Duration {
 
 	ts.mu.Lock()
 
+	if len(ts.calls) < 2 {
+		t.Fatalf("need 2 or more calls to calculate min delay, got %d", len(ts.calls))
+	}
+
 	minDelay := time.Duration(math.MaxInt64)
 
 	var lastT *time.Time
@@ -197,10 +201,6 @@ func (ts *TestServer) MinDelayBetweenRequests(t *testing.T) time.Duration {
 
 		lastT = &call.time
 	}
-
-	hasCallsToHost := lastT != nil
-
-	require.True(t, hasCallsToHost, "server did not receive requests")
 
 	return minDelay
 }
