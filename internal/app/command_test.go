@@ -377,7 +377,8 @@ type brokenLinkDTO struct {
 }
 
 func setupTestServer(t *testing.T) string {
-	addr := pickFreeAddr(t)
+	listener, err := net.Listen("tcp", "127.0.0.1:")
+	require.NoError(t, err)
 
 	mainPageBody := loadFixture(t, "main-page.html")
 
@@ -410,7 +411,6 @@ func setupTestServer(t *testing.T) string {
 	}
 
 	server := &http.Server{
-		Addr: addr,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			for _, route := range routes {
 				if r.RequestURI == route.uri {
@@ -431,7 +431,7 @@ func setupTestServer(t *testing.T) string {
 	}
 
 	go func() {
-		err := server.ListenAndServe()
+		err := server.Serve(listener)
 		require.ErrorIs(t, err, http.ErrServerClosed)
 	}()
 
@@ -440,7 +440,7 @@ func setupTestServer(t *testing.T) string {
 		require.NoError(t, err)
 	})
 
-	return addr
+	return listener.Addr().String()
 }
 
 func pickFreeAddr(t *testing.T) string {
