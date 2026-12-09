@@ -47,7 +47,8 @@ make build
                     "url": "http://mysite/logo.png",
                     "type": "image",
                     "size_bytes": 0,
-                    "status_code": 400
+                    "status_code": 400,
+                    "error": "bad request"
                 },
                 {
                     "url": "http://mysite/script.js",
@@ -71,7 +72,13 @@ make build
             "broken_links": [
                 {
                     "url": "http://mysite/broken",
-                    "status_code": 400
+                    "status_code": 400,
+                    "error": "bad request"
+                },
+                {
+                    "url": "http://mysite/logo.png",
+                    "status_code": 400,
+                    "error": "bad request"
                 }
             ],
             "discovered_at": "2026-11-29T19:38:07Z"
@@ -182,7 +189,8 @@ make build
                     "url": "http://mysite/logo.png",
                     "type": "image",
                     "size_bytes": 0,
-                    "status_code": 400
+                    "status_code": 400,
+                    "error": "bad request"
                 },
                 {
                     "url": "http://mysite/script.js",
@@ -206,7 +214,13 @@ make build
             "broken_links": [
                 {
                     "url": "http://mysite/broken",
-                    "status_code": 400
+                    "status_code": 400,
+                    "error": "bad request"
+                },
+                {
+                    "url": "http://mysite/logo.png",
+                    "status_code": 400,
+                    "error": "bad request"
                 }
             ],
             "discovered_at": "2026-11-29T19:51:01Z"
@@ -223,14 +237,7 @@ make build
                 "title": "",
                 "description": ""
             },
-            "assets": [
-                {
-                    "url": "http://mysite/common.css",
-                    "type": "style",
-                    "size_bytes": 516,
-                    "status_code": 200
-                }
-            ],
+            "assets": [],
             "broken_links": [],
             "discovered_at": "2026-11-29T19:51:01Z"
         }
