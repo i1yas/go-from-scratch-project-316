@@ -755,18 +755,14 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 
 	rootURL := testURL(t, "http://"+host)
 
-	analyzeDuration := time.Millisecond * 100
-
 	var (
-		serverCallsWithoutDelay int
-		serverCallsWithDelay    int
+		analyzeDurationWithoutDelay time.Duration
+		analyzeDurationWithDelay    time.Duration
 	)
 
 	t.Run("no delay", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-
-		analyzeEnded := make(chan struct{})
 
 		server := tu.SetupTestServer(t, host,
 			map[string]tu.TestServerRoute{
@@ -783,22 +779,13 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		go func() {
-			defer close(analyzeEnded)
+		analyzeStart := time.Now()
+		_, err = e.Analyze(ctx)
+		analyzeDurationWithoutDelay = time.Since(analyzeStart)
 
-			_, err = e.Analyze(ctx)
-			require.NoError(t, err, context.Canceled)
-		}()
-
-		time.Sleep(analyzeDuration)
-
-		cancel()
-
-		waitWithTimeout(t, analyzeEnded, time.Second*5, "waited analyze end too long")
+		require.NoError(t, err)
 
 		server.WaitPendingRequests()
-
-		serverCallsWithoutDelay = server.TotalCallsCount()
 	})
 
 	t.Run("with delay", func(t *testing.T) {
@@ -807,11 +794,6 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 
 		delay := time.Millisecond * 30
 		slack := time.Millisecond * 5
-		maxCalls := int(analyzeDuration/delay) + 1 // NOTE: first call does not have delay
-
-		require.Less(t, maxCalls, linkCount)
-
-		analyzeEnded := make(chan struct{})
 
 		server := tu.SetupTestServer(t, host,
 			map[string]tu.TestServerRoute{
@@ -829,45 +811,40 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		go func() {
-			defer close(analyzeEnded)
+		analyzeStart := time.Now()
+		_, err = e.Analyze(ctx)
+		analyzeDurationWithDelay = time.Since(analyzeStart)
 
-			_, err = e.Analyze(ctx)
-			require.ErrorIs(t, err, context.Canceled)
-		}()
-
-		time.Sleep(analyzeDuration)
+		require.NoError(t, err)
 
 		cancel()
 
-		waitWithTimeout(t, analyzeEnded, time.Second*5, "waited analyze end too long")
-
 		server.WaitPendingRequests()
-
-		totalCallsCount := server.TotalCallsCount()
-		serverCallsWithDelay = totalCallsCount
-
-		require.Greater(t, totalCallsCount, 0)
-		require.LessOrEqual(t, totalCallsCount, maxCalls)
 
 		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t), delay-slack)
 	})
 
-	t.Run("more calls without delay", func(t *testing.T) {
-		require.Greater(t, serverCallsWithoutDelay, serverCallsWithDelay)
+	t.Run("analyze takes more time with delay", func(t *testing.T) {
+		require.Less(t, analyzeDurationWithoutDelay, analyzeDurationWithDelay)
 	})
 
 	t.Run("stop delay after cancel", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second*20)
 		defer cancel()
 
-		delay := time.Hour
+		rootPageContent := generatePageWithLinks([]string{"/nested"})
 
-		analyzeEnded := make(chan struct{})
+		rootPageVisited := make(chan struct{})
+		analyzeEnded := make(chan error)
 
 		server := tu.SetupTestServer(t, host,
 			map[string]tu.TestServerRoute{
-				"/": {Status: 200, Body: pageContent},
+				"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
+					_, err := w.Write(rootPageContent)
+					require.NoError(t, err)
+
+					close(rootPageVisited)
+				}},
 			},
 			nil,
 		)
@@ -875,33 +852,32 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		e, err := New(Options{
 			URL:         rootURL.String(),
 			Depth:       100,
-			Delay:       delay,
+			Delay:       time.Hour,
 			Concurrency: 8,
 			HTTPClient:  server.Client,
 		})
 		require.NoError(t, err)
 
 		go func() {
-			defer close(analyzeEnded)
-
 			_, err = e.Analyze(ctx)
-			require.ErrorIs(t, err, context.Canceled)
+			analyzeEnded <- err
 		}()
 
-		time.Sleep(analyzeDuration)
+		waitWithTimeout(t, rootPageVisited, time.Second*5, "waited page visit too long")
 
 		cancelStart := time.Now()
 
 		cancel()
 
-		waitWithTimeout(t, analyzeEnded, time.Second*5, "waited analyze end too long")
+		err = waitWithTimeout(t, analyzeEnded, time.Second*5, "waited analyze end too long")
+		require.ErrorIs(t, err, context.Canceled)
 
 		delayAfterCancel := time.Since(cancelStart)
 		require.Less(t, delayAfterCancel, time.Second*5)
 
 		server.WaitPendingRequests()
 
-		require.Greater(t, server.TotalCallsCount(), 0)
+		require.Equal(t, 1, server.TotalCallsCount())
 	})
 
 	t.Run("delay on different hosts", func(t *testing.T) {
