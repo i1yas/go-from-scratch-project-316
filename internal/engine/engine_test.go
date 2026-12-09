@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"testing"
 	"time"
@@ -157,7 +158,9 @@ func TestEngineAnalyze_RssFeed(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 
 			_, err := w.Write(rssPageContent)
-			require.NoError(t, err)
+			if err != nil {
+				log.Printf("failed to write: %v\n", err)
+			}
 		}},
 	}, nil)
 
@@ -840,7 +843,9 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 			map[string]tu.TestServerRoute{
 				"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
 					_, err := w.Write(rootPageContent)
-					require.NoError(t, err)
+					if err != nil {
+						log.Printf("failed to write: %v\n", err)
+					}
 
 					close(rootPageVisited)
 				}},
@@ -1117,7 +1122,7 @@ func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
 			retries:      3,
 			wantCalls:    1,
 			wantError:    io.EOF.Error(),
-			onServerFail: tu.HijackAndCloseHandler(t),
+			onServerFail: tu.HijackAndCloseHandler(),
 		},
 	}
 
@@ -1248,7 +1253,7 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 			wantPages:       1,
 			wantBrokenLinks: 1,
 			wantError:       io.EOF.Error(),
-			onServerFail:    tu.HijackAndCloseHandler(t),
+			onServerFail:    tu.HijackAndCloseHandler(),
 		},
 	}
 
@@ -1394,7 +1399,7 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 		"/":          {Status: 200, Body: pageContent, ContentType: "text/html"},
 		"/nested":    {Status: 200, Body: nestedPageContent, ContentType: "text/html"},
 		"/style.css": {Status: 200},
-		"/script.js": {Fn: tu.HijackAndCloseHandler(t)},
+		"/script.js": {Fn: tu.HijackAndCloseHandler()},
 		"/image-1.png": {Fn: func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == "HEAD" {
 				w.WriteHeader(405)
@@ -1404,7 +1409,9 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 			w.WriteHeader(200)
 
 			_, err := w.Write(make([]byte, 121))
-			require.NoError(t, err)
+			if err != nil {
+				log.Printf("failed to write: %v\n", err)
+			}
 		}},
 		"/image-2.png": {Status: 200, ContentLength: 121},
 	}, map[string]tu.TestServerRoute{
@@ -1632,7 +1639,9 @@ func TestEngineAnalyze_AssetErrorDuringBodyRead(t *testing.T) {
 		f.Flush()
 
 		err := tu.HijackAndClose(w)
-		require.NoError(t, err)
+		if err != nil {
+			log.Printf("failed to write: %v\n", err)
+		}
 	}
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
@@ -1644,7 +1653,9 @@ func TestEngineAnalyze_AssetErrorDuringBodyRead(t *testing.T) {
 			}
 
 			_, err := w.Write(make([]byte, 50))
-			require.NoError(t, err)
+			if err != nil {
+				log.Printf("failed to write: %v\n", err)
+			}
 
 			flushAndClose(w)
 		}},
@@ -1655,7 +1666,9 @@ func TestEngineAnalyze_AssetErrorDuringBodyRead(t *testing.T) {
 			}
 
 			_, err := w.Write(make([]byte, 50))
-			require.NoError(t, err)
+			if err != nil {
+				log.Printf("failed to write: %v\n", err)
+			}
 
 			flushAndClose(w)
 		}},
@@ -1719,7 +1732,7 @@ func TestEngineAnalyze_BrokenLinks(t *testing.T) {
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/":         {Status: 200, Body: rootPageContent, ContentType: "text/html"},
 		"/nested":   {Status: 200, Body: nestedPageContent, ContentType: "text/html"},
-		"/broken-1": {Fn: tu.HijackAndCloseHandler(t)},
+		"/broken-1": {Fn: tu.HijackAndCloseHandler()},
 		"/broken-2": {Status: 500},
 	}, nil)
 
@@ -1903,7 +1916,7 @@ func TestEngineAnalyze_Concurrency(t *testing.T) {
 
 func TestEngineAnalyze_NetworkError(t *testing.T) {
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-		"/": {Fn: tu.HijackAndCloseHandler(t)},
+		"/": {Fn: tu.HijackAndCloseHandler()},
 	}, nil)
 
 	rootURL := testURL(t, "http://test.com")
@@ -1939,15 +1952,22 @@ func TestEngineAnalyze_NetworkErrorDuringBodyRead(t *testing.T) {
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
 			_, err := w.Write([]byte("<html><body>"))
-			require.NoError(t, err)
+			if err != nil {
+				log.Printf("failed to write: %v\n", err)
+			}
 
 			f, ok := w.(http.Flusher)
-			require.True(t, ok, "given ResponseWriter does not implement Flusher")
+			if !ok {
+				log.Printf("given ResponseWriter does not implement Flusher\n")
+				return
+			}
 
 			f.Flush()
 
 			err = tu.HijackAndClose(w)
-			require.NoError(t, err)
+			if err != nil {
+				log.Printf("failed to hijack and close: %v\n", err)
+			}
 		}},
 	}, nil)
 
@@ -2036,7 +2056,9 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 
 			_, err := w.Write(generatePageWithLinks([]string{"/deep/nested"}))
-			require.NoError(t, err)
+			if err != nil {
+				log.Printf("failed to write: %v\n", err)
+			}
 		}},
 		"/broken": {Fn: func(w http.ResponseWriter, _ *http.Request) {
 			reqStarted <- struct{}{}
@@ -2179,7 +2201,9 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterLinksCollected(t *testing.T) 
 			w.WriteHeader(http.StatusOK)
 
 			_, err := w.Write(generatePageWithLinks([]string{"/deep/nested"}))
-			require.NoError(t, err)
+			if err != nil {
+				log.Printf("failed to write: %v\n", err)
+			}
 		}},
 		"/broken": {Fn: func(w http.ResponseWriter, _ *http.Request) {
 			reqStarted <- struct{}{}
@@ -2368,7 +2392,7 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 		}, map[string]tu.TestServerRoute{
 			"/page":        {Status: 200, Body: externalPageContent, ContentType: "text/html"},
 			"/out-broken":  {Status: 500},
-			"/out-net-err": {Fn: tu.HijackAndCloseHandler(t)},
+			"/out-net-err": {Fn: tu.HijackAndCloseHandler()},
 		})
 
 		e, err := New(Options{

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"log"
 	"math"
 	"net"
 	"net/http"
@@ -13,8 +14,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/require"
 )
 
 // TestServerRoute contains route config for test server
@@ -74,11 +73,11 @@ func SetupTestServer(
 		}()
 
 		if r.Host != host {
-			handleTestRequest(t, externalRoutesMapper, w, r)
+			handleTestRequest(externalRoutesMapper, w, r)
 			return
 		}
 
-		handleTestRequest(t, internalRoutesMapper, w, r)
+		handleTestRequest(internalRoutesMapper, w, r)
 	})
 
 	plainServer := httptest.NewServer(handler)
@@ -236,13 +235,10 @@ func (ts *TestServer) WaitPendingRequests() {
 }
 
 func handleTestRequest(
-	t *testing.T,
 	mapper map[string]TestServerRoute,
 	w http.ResponseWriter,
 	r *http.Request,
 ) {
-	t.Helper()
-
 	respConf, ok := mapper[r.RequestURI]
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
@@ -265,11 +261,16 @@ func handleTestRequest(
 	w.WriteHeader(respConf.Status)
 
 	_, err := w.Write(respConf.Body)
-	require.NoError(t, err)
+	if err != nil {
+		log.Printf("failed to write: %v\n", err)
+	}
 
 	if respConf.OmitContentLength {
 		flusher, ok := w.(http.Flusher)
-		require.True(t, ok)
+		if !ok {
+			log.Printf("given response writer does not support flusher\n")
+			return
+		}
 
 		flusher.Flush()
 	}
@@ -277,12 +278,12 @@ func handleTestRequest(
 
 // HijackAndCloseHandler is a handler that hijacks response and closes connection.
 // This handler triggers [io.EOF] error on [http.Client]
-func HijackAndCloseHandler(t *testing.T) http.HandlerFunc {
-	t.Helper()
-
+func HijackAndCloseHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		err := HijackAndClose(w)
-		require.NoError(t, err)
+		if err != nil {
+			log.Printf("wailed to hijack and close: %v\n", err)
+		}
 	}
 }
 

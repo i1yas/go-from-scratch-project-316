@@ -157,7 +157,7 @@ func TestAnalyze_Indent(t *testing.T) {
 
 func TestAnalyze_NetworkError(t *testing.T) {
 	server := tu.SetupTestServer(t, testHost, map[string]tu.TestServerRoute{
-		"/": {Fn: tu.HijackAndCloseHandler(t)},
+		"/": {Fn: tu.HijackAndCloseHandler()},
 	}, nil)
 
 	gotRaw, err := Analyze(t.Context(), Options{
