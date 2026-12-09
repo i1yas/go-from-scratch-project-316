@@ -234,6 +234,8 @@ func TestAnalyze_PartialReportAfterContextDeadlineExceeded(t *testing.T) {
 	blockReq := make(chan struct{})
 	defer close(blockReq)
 
+	nestedURLVisited := make(chan struct{})
+
 	pageContent := []byte(`
 	<html>
 		<body>
@@ -251,14 +253,25 @@ func TestAnalyze_PartialReportAfterContextDeadlineExceeded(t *testing.T) {
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/": {Status: 200, Body: pageContent, ContentType: "text/html"},
 		"/link": {Fn: func(_ http.ResponseWriter, _ *http.Request) {
+			close(nestedURLVisited)
+
 			<-blockReq
 		}},
 	}, nil)
 
-	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond*30)
-	defer cancel()
+	// NOTE: this limits analyze run
+	ctx, cancelTimeout := context.WithTimeout(t.Context(), time.Second*5)
+	defer cancelTimeout()
+
+	// NOTE: this allows to cause deadline error when we need
+	ctx, cancelCause := context.WithCancelCause(ctx)
 
 	rootURL := "http://test.com"
+
+	go func() {
+		<-nestedURLVisited
+		cancelCause(context.DeadlineExceeded)
+	}()
 
 	got, err := Analyze(ctx, Options{
 		URL:        rootURL,
