@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -44,11 +45,6 @@ func TestSmoke_AnalyzeEmptyPage(t *testing.T) {
 	require.Equal(t, 0, cmd.ProcessState.ExitCode())
 	require.Empty(t, errOut)
 
-	var got reportDTO
-
-	err = json.Unmarshal([]byte(out), &got)
-	require.NoError(t, err)
-
 	want := reportDTO{
 		RootURL: rootURL,
 		Depth:   5,
@@ -62,7 +58,7 @@ func TestSmoke_AnalyzeEmptyPage(t *testing.T) {
 		},
 	}
 
-	require.Equal(t, want, got)
+	requireReportOutput(t, want, out)
 }
 
 func TestSmoke_TerminateAfterLinksCollected(t *testing.T) {
@@ -137,11 +133,6 @@ func TestSmoke_TerminateAfterLinksCollected(t *testing.T) {
 	require.Equal(t, 0, cmd.ProcessState.ExitCode())
 	require.Empty(t, errOut.String())
 
-	var got reportDTO
-
-	err = json.Unmarshal(out.Bytes(), &got)
-	require.NoError(t, err)
-
 	want := reportDTO{
 		RootURL: rootURL,
 		Depth:   5,
@@ -155,7 +146,7 @@ func TestSmoke_TerminateAfterLinksCollected(t *testing.T) {
 		},
 	}
 
-	require.Equal(t, want, got)
+	requireReportOutput(t, want, out.String())
 }
 
 func TestSmoke_NoRootURL(t *testing.T) {
@@ -170,8 +161,11 @@ func TestSmoke_NoRootURL(t *testing.T) {
 	require.Equal(t, 1, cmd.ProcessState.ExitCode())
 
 	require.Contains(t, out, "USAGE:")
+	require.True(t, strings.HasSuffix(out, "\n"))
+
 	require.Contains(t, errOut, incorrectUsageMessagePrefix)
 	require.Contains(t, errOut, "url")
+	require.True(t, strings.HasSuffix(errOut, "\n"))
 }
 
 func TestSmoke_InvalidFlagValue(t *testing.T) {
@@ -191,8 +185,11 @@ func TestSmoke_InvalidFlagValue(t *testing.T) {
 	require.Equal(t, 1, cmd.ProcessState.ExitCode())
 
 	require.Contains(t, out, "USAGE:")
+	require.True(t, strings.HasSuffix(out, "\n"))
+
 	require.Contains(t, errOut, incorrectUsageMessagePrefix)
 	require.Contains(t, errOut, "workers")
+	require.True(t, strings.HasSuffix(errOut, "\n"))
 }
 
 func TestSmoke_UnkownFlag(t *testing.T) {
@@ -212,8 +209,11 @@ func TestSmoke_UnkownFlag(t *testing.T) {
 	require.Equal(t, 1, cmd.ProcessState.ExitCode())
 
 	require.Contains(t, out, "USAGE:")
+	require.True(t, strings.HasSuffix(out, "\n"))
+
 	require.Contains(t, errOut, incorrectUsageMessagePrefix)
 	require.Contains(t, errOut, "unknown-flag")
+	require.True(t, strings.HasSuffix(errOut, "\n"))
 }
 
 func TestMain(m *testing.M) {
@@ -309,4 +309,17 @@ func pickFreeAddr(t *testing.T) string {
 	require.NoError(t, conn.Close())
 
 	return addr
+}
+
+func requireReportOutput(t *testing.T, want reportDTO, out string) {
+	t.Helper()
+
+	var got reportDTO
+
+	err := json.Unmarshal([]byte(out), &got)
+	require.NoError(t, err)
+
+	require.Equal(t, want, got)
+
+	require.True(t, strings.HasSuffix(out, "\n"))
 }
