@@ -2141,9 +2141,8 @@ func TestEngineAnalyze_ContextDeadlineExceededBeforeStart(t *testing.T) {
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
-func TestEngineAnalyze_ContextDeadlineExceededAfterSomeLinksCollected(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond*30)
-	defer cancel()
+func TestEngineAnalyze_ContextDeadlineExceededAfterLinksCollected(t *testing.T) {
+	var wg sync.WaitGroup
 
 	pageContent := []byte(`
 	<html>
@@ -2159,17 +2158,36 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterSomeLinksCollected(t *testing
 	</html>
 	`)
 
-	analyzeDone := make(chan struct{})
+	reqStarted := make(chan struct{})
 
 	blockReq := make(chan struct{})
 	defer close(blockReq)
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-		"/":          {Status: 200, Body: pageContent, ContentType: "text/html"},
-		"/working":   {Status: 200, Body: generatePageWithLinks([]string{"/deep/nested"}), ContentType: "text/html"},
+		"/": {Status: 200, Body: pageContent, ContentType: "text/html"},
+		"/working": {Fn: func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "GET" {
+				reqStarted <- struct{}{}
+			}
+
+			w.Header().Set("Content-Type", "text/html")
+
+			w.WriteHeader(http.StatusOK)
+
+			_, err := w.Write(generatePageWithLinks([]string{"/deep/nested"}))
+			require.NoError(t, err)
+		}},
+		"/broken": {Fn: func(w http.ResponseWriter, _ *http.Request) {
+			reqStarted <- struct{}{}
+
+			w.WriteHeader(http.StatusNotFound)
+		}},
 		"/image.png": {Status: 200, Body: make([]byte, 121)},
 		"/deep/nested": {Fn: func(_ http.ResponseWriter, _ *http.Request) {
-			// NOTE: ensure that the analysis does not finish before deadline exceeded
+			reqStarted <- struct{}{}
+
+			// NOTE: this test assumes that crwaler uses BFS to walk links
+			// this route with depth=2 will be blocked after links on depth=1 are visited
 			<-blockReq
 		}},
 	}, nil)
@@ -2184,9 +2202,9 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterSomeLinksCollected(t *testing
 	})
 	require.NoError(t, err)
 
-	go func() {
-		defer close(analyzeDone)
+	ctx := tu.NewTestDeadlineContext(t.Context())
 
+	wg.Go(func() {
 		got, err := e.Analyze(ctx)
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 
@@ -2197,8 +2215,8 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterSomeLinksCollected(t *testing
 				{
 					URL:        testURL(t, "http://test.com"),
 					Depth:      0,
-					HTTPStatus: 200,
 					Status:     "ok",
+					HTTPStatus: 200,
 					SEO: PageSEO{
 						HasTitle: true,
 						Title:    "Small page",
@@ -2222,8 +2240,8 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterSomeLinksCollected(t *testing
 				{
 					URL:        testURL(t, "http://test.com/working"),
 					Depth:      1,
-					HTTPStatus: 200,
 					Status:     "ok",
+					HTTPStatus: 200,
 					BrokenLinks: map[string]*BrokenLink{
 						"http://test.com/deep/nested": {
 							URL:   testURL(t, "http://test.com/deep/nested"),
@@ -2235,9 +2253,16 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterSomeLinksCollected(t *testing
 		}
 
 		requireReportMatches(t, want, got)
-	}()
+	})
 
-	<-analyzeDone
+	// NOTE: waiting visits for 3 links: test.com/working, test.com/broken, example.com/home
+	for range 3 {
+		waitWithTimeout(t, reqStarted, time.Second*5, "waited for request start too long")
+	}
+
+	ctx.Expire()
+
+	wg.Wait()
 }
 
 func TestEngineAnalyze_Redirect(t *testing.T) {
