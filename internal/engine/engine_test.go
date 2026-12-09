@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sync"
 	"testing"
 	"time"
 
@@ -118,7 +117,7 @@ func TestEngineAnalyze_CustomUserAgent(t *testing.T) {
 	wantUserAgent := "custom-user-agent"
 
 	userAgent := make(chan string, 10)
-	analyzeEnded := make(chan struct{})
+	analyzeEnded := make(chan error)
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/": {Fn: func(w http.ResponseWriter, r *http.Request) {
@@ -137,15 +136,15 @@ func TestEngineAnalyze_CustomUserAgent(t *testing.T) {
 
 	go func() {
 		_, err := e.Analyze(t.Context())
-		require.NoError(t, err)
 
-		close(analyzeEnded)
+		analyzeEnded <- err
 	}()
 
 	gotUserAgent := waitWithTimeout(t, userAgent, time.Second*5, "waited request too long")
 	require.Equal(t, wantUserAgent, gotUserAgent)
 
-	waitWithTimeout(t, analyzeEnded, time.Second*5, "waited analyze end too long")
+	err = waitWithTimeout(t, analyzeEnded, time.Second*5, "waited analyze end too long")
+	require.NoError(t, err)
 }
 
 func TestEngineAnalyze_RssFeed(t *testing.T) {
@@ -2001,8 +2000,6 @@ func TestEngineAnalyze_CancelContextBeforeStart(t *testing.T) {
 }
 
 func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
-	var wg sync.WaitGroup
-
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
@@ -2024,6 +2021,8 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 
 	blockReq := make(chan struct{})
 	defer close(blockReq)
+
+	analyzeResult := make(chan analyzeRunResult)
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/": {Status: 200, Body: pageContent, ContentType: "text/html"},
@@ -2064,56 +2063,13 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	wg.Go(func() {
+	go func() {
 		got, err := e.Analyze(ctx)
-		require.ErrorIs(t, err, context.Canceled)
-
-		want := Report{
-			RootURL: testURL(t, "http://test.com"),
-			Depth:   5,
-			Pages: []PageReport{
-				{
-					URL:        testURL(t, "http://test.com"),
-					Depth:      0,
-					Status:     "ok",
-					HTTPStatus: 200,
-					SEO: PageSEO{
-						HasTitle: true,
-						Title:    "Small page",
-					},
-					Assets: map[string]*Asset{
-						"http://test.com/image.png": {
-							URL:        testURL(t, "http://test.com/image.png"),
-							Type:       AssetTypeImage,
-							StatusCode: 200,
-							SizeBytes:  121,
-						},
-					},
-					BrokenLinks: map[string]*BrokenLink{
-						"http://test.com/broken": {
-							URL:        testURL(t, "http://test.com/broken"),
-							Error:      "not found",
-							StatusCode: 404,
-						},
-					},
-				},
-				{
-					URL:        testURL(t, "http://test.com/working"),
-					Depth:      1,
-					Status:     "ok",
-					HTTPStatus: 200,
-					BrokenLinks: map[string]*BrokenLink{
-						"http://test.com/deep/nested": {
-							URL:   testURL(t, "http://test.com/deep/nested"),
-							Error: context.Canceled.Error(),
-						},
-					},
-				},
-			},
+		analyzeResult <- analyzeRunResult{
+			report: got,
+			err:    err,
 		}
-
-		requireReportMatches(t, want, got)
-	})
+	}()
 
 	// NOTE: waiting visits for 3 links: test.com/working, test.com/broken, example.com/home
 	for range 3 {
@@ -2122,7 +2078,55 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 
 	cancel()
 
-	wg.Wait()
+	got := waitWithTimeout(t, analyzeResult, time.Second*5, "waited analyze result too long")
+
+	require.ErrorIs(t, got.err, context.Canceled)
+
+	want := Report{
+		RootURL: testURL(t, "http://test.com"),
+		Depth:   5,
+		Pages: []PageReport{
+			{
+				URL:        testURL(t, "http://test.com"),
+				Depth:      0,
+				Status:     "ok",
+				HTTPStatus: 200,
+				SEO: PageSEO{
+					HasTitle: true,
+					Title:    "Small page",
+				},
+				Assets: map[string]*Asset{
+					"http://test.com/image.png": {
+						URL:        testURL(t, "http://test.com/image.png"),
+						Type:       AssetTypeImage,
+						StatusCode: 200,
+						SizeBytes:  121,
+					},
+				},
+				BrokenLinks: map[string]*BrokenLink{
+					"http://test.com/broken": {
+						URL:        testURL(t, "http://test.com/broken"),
+						Error:      "not found",
+						StatusCode: 404,
+					},
+				},
+			},
+			{
+				URL:        testURL(t, "http://test.com/working"),
+				Depth:      1,
+				Status:     "ok",
+				HTTPStatus: 200,
+				BrokenLinks: map[string]*BrokenLink{
+					"http://test.com/deep/nested": {
+						URL:   testURL(t, "http://test.com/deep/nested"),
+						Error: context.Canceled.Error(),
+					},
+				},
+			},
+		},
+	}
+
+	requireReportMatches(t, want, got.report)
 }
 
 func TestEngineAnalyze_ContextDeadlineExceededBeforeStart(t *testing.T) {
@@ -2142,8 +2146,6 @@ func TestEngineAnalyze_ContextDeadlineExceededBeforeStart(t *testing.T) {
 }
 
 func TestEngineAnalyze_ContextDeadlineExceededAfterLinksCollected(t *testing.T) {
-	var wg sync.WaitGroup
-
 	pageContent := []byte(`
 	<html>
 		<head>
@@ -2157,6 +2159,8 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterLinksCollected(t *testing.T) 
 		</body>
 	</html>
 	`)
+
+	analyzeResult := make(chan analyzeRunResult)
 
 	reqStarted := make(chan struct{})
 
@@ -2204,56 +2208,13 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterLinksCollected(t *testing.T) 
 
 	ctx := tu.NewTestDeadlineContext(t.Context())
 
-	wg.Go(func() {
+	go func() {
 		got, err := e.Analyze(ctx)
-		require.ErrorIs(t, err, context.DeadlineExceeded)
-
-		want := Report{
-			RootURL: testURL(t, "http://test.com"),
-			Depth:   5,
-			Pages: []PageReport{
-				{
-					URL:        testURL(t, "http://test.com"),
-					Depth:      0,
-					Status:     "ok",
-					HTTPStatus: 200,
-					SEO: PageSEO{
-						HasTitle: true,
-						Title:    "Small page",
-					},
-					Assets: map[string]*Asset{
-						"http://test.com/image.png": {
-							URL:        testURL(t, "http://test.com/image.png"),
-							Type:       AssetTypeImage,
-							StatusCode: 200,
-							SizeBytes:  121,
-						},
-					},
-					BrokenLinks: map[string]*BrokenLink{
-						"http://test.com/broken": {
-							URL:        testURL(t, "http://test.com/broken"),
-							Error:      "not found",
-							StatusCode: 404,
-						},
-					},
-				},
-				{
-					URL:        testURL(t, "http://test.com/working"),
-					Depth:      1,
-					Status:     "ok",
-					HTTPStatus: 200,
-					BrokenLinks: map[string]*BrokenLink{
-						"http://test.com/deep/nested": {
-							URL:   testURL(t, "http://test.com/deep/nested"),
-							Error: context.DeadlineExceeded.Error(),
-						},
-					},
-				},
-			},
+		analyzeResult <- analyzeRunResult{
+			report: got,
+			err:    err,
 		}
-
-		requireReportMatches(t, want, got)
-	})
+	}()
 
 	// NOTE: waiting visits for 3 links: test.com/working, test.com/broken, example.com/home
 	for range 3 {
@@ -2262,7 +2223,55 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterLinksCollected(t *testing.T) 
 
 	ctx.Expire()
 
-	wg.Wait()
+	got := waitWithTimeout(t, analyzeResult, time.Second*5, "waited analyze result too long")
+
+	require.ErrorIs(t, got.err, context.DeadlineExceeded)
+
+	want := Report{
+		RootURL: testURL(t, "http://test.com"),
+		Depth:   5,
+		Pages: []PageReport{
+			{
+				URL:        testURL(t, "http://test.com"),
+				Depth:      0,
+				Status:     "ok",
+				HTTPStatus: 200,
+				SEO: PageSEO{
+					HasTitle: true,
+					Title:    "Small page",
+				},
+				Assets: map[string]*Asset{
+					"http://test.com/image.png": {
+						URL:        testURL(t, "http://test.com/image.png"),
+						Type:       AssetTypeImage,
+						StatusCode: 200,
+						SizeBytes:  121,
+					},
+				},
+				BrokenLinks: map[string]*BrokenLink{
+					"http://test.com/broken": {
+						URL:        testURL(t, "http://test.com/broken"),
+						Error:      "not found",
+						StatusCode: 404,
+					},
+				},
+			},
+			{
+				URL:        testURL(t, "http://test.com/working"),
+				Depth:      1,
+				Status:     "ok",
+				HTTPStatus: 200,
+				BrokenLinks: map[string]*BrokenLink{
+					"http://test.com/deep/nested": {
+						URL:   testURL(t, "http://test.com/deep/nested"),
+						Error: context.DeadlineExceeded.Error(),
+					},
+				},
+			},
+		},
+	}
+
+	requireReportMatches(t, want, got.report)
 }
 
 func TestEngineAnalyze_Redirect(t *testing.T) {

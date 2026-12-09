@@ -15,6 +15,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type analyzeRunResult struct {
+	report Report
+	err    error
+}
+
 func requireReportMatches(t *testing.T, want, got Report) {
 	t.Helper()
 
