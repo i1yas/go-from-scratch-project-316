@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1897,31 +1896,20 @@ func TestEngineAnalyze_Concurrency(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rootPageContent := generatePageWithLinks([]string{"/a", "/b", "/c", "/d"})
 
-			pendingRequests := int32(0)
+			nestedRouteVisited := make(chan struct{}, tc.concurrency)
 			blockReq := make(chan struct{})
-			rootReqVisited := make(chan struct{})
+
+			analyzeEneded := make(chan error)
 
 			defer close(blockReq)
 
 			blockingHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
-				atomic.AddInt32(&pendingRequests, 1)
-				defer atomic.AddInt32(&pendingRequests, -1)
-
+				nestedRouteVisited <- struct{}{}
 				<-blockReq
 			})
 
 			server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-				"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
-					atomic.AddInt32(&pendingRequests, 1)
-					defer atomic.AddInt32(&pendingRequests, -1)
-
-					close(rootReqVisited)
-
-					w.Header().Set("Content-Type", "text/html")
-
-					_, err := w.Write(rootPageContent)
-					require.NoError(t, err)
-				}},
+				"/":  {Status: 200, Body: rootPageContent, ContentType: "text/html"},
 				"/a": {Fn: blockingHandler},
 				"/b": {Fn: blockingHandler},
 				"/c": {Fn: blockingHandler},
@@ -1941,15 +1929,26 @@ func TestEngineAnalyze_Concurrency(t *testing.T) {
 
 			go func() {
 				_, err := e.Analyze(ctx)
-				require.ErrorIs(t, err, context.Canceled)
+				analyzeEneded <- err
 			}()
 
-			<-rootReqVisited
+			for i := range tc.concurrency {
+				select {
+				case <-nestedRouteVisited:
+					continue
+				case <-time.After(time.Second):
+					t.Fatalf("waited to get %d concurrent visits, got %d", tc.concurrency, i)
+				}
+			}
 
-			time.Sleep(time.Millisecond * 100)
+			cancel()
 
-			currentPendingRequests := atomic.LoadInt32(&pendingRequests)
-			require.LessOrEqual(t, currentPendingRequests, int32(tc.concurrency))
+			select {
+			case err := <-analyzeEneded:
+				require.ErrorIs(t, err, context.Canceled)
+			case <-time.After(time.Second * 5):
+				t.Fatal("waited for analyze end too long")
+			}
 		})
 	}
 }
