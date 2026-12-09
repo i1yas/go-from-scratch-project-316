@@ -128,7 +128,9 @@ func (e *Engine) processLinksBatch(ctx context.Context, links []link) []result {
 
 	var results []result
 
-	for range e.concurrency {
+	workers := min(e.concurrency, len(links))
+
+	for range workers {
 		go e.worker(ctx, workerParams{
 			jobs:    jobs,
 			results: resultsCh,
