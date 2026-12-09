@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -169,4 +170,16 @@ func errorTextFromStatusCode(statusCode int) string {
 	}
 
 	return strings.ToLower(http.StatusText(statusCode))
+}
+
+func waitWithTimeout[T any](t *testing.T, ch <-chan T, timeout time.Duration, message string) T {
+	var zero T
+
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(timeout):
+		t.Fatal(message)
+		return zero
+	}
 }

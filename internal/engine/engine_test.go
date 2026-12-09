@@ -117,12 +117,12 @@ func TestEngineAnalyze_RootURLNormalized(t *testing.T) {
 func TestEngineAnalyze_CustomUserAgent(t *testing.T) {
 	wantUserAgent := "custom-user-agent"
 
-	gotUserAgent := make(chan string, 10)
+	userAgent := make(chan string, 10)
 	analyzeEnded := make(chan struct{})
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/": {Fn: func(w http.ResponseWriter, r *http.Request) {
-			gotUserAgent <- r.UserAgent()
+			userAgent <- r.UserAgent()
 
 			w.WriteHeader(http.StatusOK)
 		}},
@@ -142,19 +142,10 @@ func TestEngineAnalyze_CustomUserAgent(t *testing.T) {
 		close(analyzeEnded)
 	}()
 
-	select {
-	case v := <-gotUserAgent:
-		require.Equal(t, wantUserAgent, v)
-	case <-time.After(time.Second * 5):
-		t.Fatal("waited request too long")
-	}
+	gotUserAgent := waitWithTimeout(t, userAgent, time.Second*5, "waited request too long")
+	require.Equal(t, wantUserAgent, gotUserAgent)
 
-	select {
-	case <-analyzeEnded:
-		break
-	case <-time.After(time.Second * 5):
-		t.Fatal("waited analyze too long")
-	}
+	waitWithTimeout(t, analyzeEnded, time.Second*5, "waited analyze end too long")
 }
 
 func TestEngineAnalyze_RssFeed(t *testing.T) {
@@ -803,12 +794,7 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 
 		cancel()
 
-		select {
-		case <-analyzeEnded:
-			break
-		case <-time.After(time.Second * 5):
-			t.Fatal("waited analyze too long")
-		}
+		waitWithTimeout(t, analyzeEnded, time.Second*5, "waited analyze end too long")
 
 		server.WaitPendingRequests()
 
@@ -854,12 +840,7 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 
 		cancel()
 
-		select {
-		case <-analyzeEnded:
-			break
-		case <-time.After(time.Second * 5):
-			t.Fatal("waited analyze too long")
-		}
+		waitWithTimeout(t, analyzeEnded, time.Second*5, "waited analyze end too long")
 
 		server.WaitPendingRequests()
 
@@ -913,12 +894,7 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 
 		cancel()
 
-		select {
-		case <-analyzeEnded:
-			break
-		case <-time.After(time.Second * 5):
-			t.Fatal("waited analyze too long")
-		}
+		waitWithTimeout(t, analyzeEnded, time.Second*5, "waited analyze end too long")
 
 		delayAfterCancel := time.Since(cancelStart)
 		require.Less(t, delayAfterCancel, time.Second*5)
@@ -1905,6 +1881,7 @@ func TestEngineAnalyze_Concurrency(t *testing.T) {
 
 			blockingHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 				nestedRouteVisited <- struct{}{}
+
 				<-blockReq
 			})
 
@@ -1943,12 +1920,8 @@ func TestEngineAnalyze_Concurrency(t *testing.T) {
 
 			cancel()
 
-			select {
-			case err := <-analyzeEneded:
-				require.ErrorIs(t, err, context.Canceled)
-			case <-time.After(time.Second * 5):
-				t.Fatal("waited for analyze end too long")
-			}
+			err = waitWithTimeout(t, analyzeEneded, time.Second*5, "waited for analyze end too long")
+			require.ErrorIs(t, err, context.Canceled)
 		})
 	}
 }
@@ -2168,12 +2141,7 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 
 	// NOTE: waiting visits for 3 links: test.com/working, test.com/broken, example.com/home
 	for range 3 {
-		select {
-		case <-reqStarted:
-			continue
-		case <-time.After(time.Second * 5):
-			t.Fatal("waited for request start too long")
-		}
+		waitWithTimeout(t, reqStarted, time.Second*5, "waited for request start too long")
 	}
 
 	cancel()
