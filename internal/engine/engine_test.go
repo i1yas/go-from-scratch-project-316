@@ -1770,11 +1770,7 @@ func TestEngineAnalyze_BrokenLinks(t *testing.T) {
 		"/":         {Status: 200, Body: rootPageContent, ContentType: "text/html"},
 		"/nested":   {Status: 200, Body: nestedPageContent, ContentType: "text/html"},
 		"/broken-1": {Fn: tu.HijackAndCloseHandler(t)},
-		"/broken-2": {Fn: func(w http.ResponseWriter, _ *http.Request) {
-			time.Sleep(time.Millisecond * 20)
-
-			w.WriteHeader(500)
-		}},
+		"/broken-2": {Status: 500},
 	}, nil)
 
 	e, err := New(Options{
