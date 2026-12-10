@@ -72,10 +72,12 @@ func Analyze(ctx context.Context, opts Options) ([]byte, error) {
 		return nil, err
 	}
 
+	reportErr := err
+
 	output, err := formatter.Format(report, opts.IndentJSON)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrFailedToFormatReport, err)
 	}
 
-	return output, nil
+	return output, reportErr
 }

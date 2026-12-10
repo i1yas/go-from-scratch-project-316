@@ -85,7 +85,7 @@ func BuildCommand() *cli.Command {
 			opts.IndentJSON = true
 
 			output, err := crawler.Analyze(ctx, opts)
-			if err != nil {
+			if err != nil && !isContextError(err) {
 				err = wrapCrawlerError(err)
 				return exitWithError(cmd, incorrectUsageError(err), true)
 			}
@@ -196,4 +196,8 @@ const incorrectUsageMessagePrefix = "Incorrect Usage"
 
 func incorrectUsageError(err error) error {
 	return fmt.Errorf("%s: %w", incorrectUsageMessagePrefix, err)
+}
+
+func isContextError(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
