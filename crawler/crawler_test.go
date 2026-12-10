@@ -225,7 +225,7 @@ func TestAnalyze_PartialReportAfterContextCancel(t *testing.T) {
 		HTTPClient: server.Client,
 		Clock:      func() time.Time { return wantTime },
 	})
-	require.NoError(t, err)
+	require.ErrorIs(t, err, context.Canceled)
 
 	require.JSONEq(t, want, string(got))
 }
@@ -260,17 +260,17 @@ func TestAnalyze_PartialReportAfterContextDeadlineExceeded(t *testing.T) {
 	}, nil)
 
 	// NOTE: this limits analyze run
-	ctx, cancelTimeout := context.WithTimeout(t.Context(), time.Second*5)
-	defer cancelTimeout()
+	testCtx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+	defer cancel()
 
 	// NOTE: this allows to cause deadline error when we need
-	ctx, cancelCause := context.WithCancelCause(ctx)
+	ctx := tu.NewTestDeadlineContext(testCtx)
 
 	rootURL := "http://test.com"
 
 	go func() {
 		<-nestedURLVisited
-		cancelCause(context.DeadlineExceeded)
+		ctx.Expire()
 	}()
 
 	got, err := Analyze(ctx, Options{
@@ -279,7 +279,7 @@ func TestAnalyze_PartialReportAfterContextDeadlineExceeded(t *testing.T) {
 		HTTPClient: server.Client,
 		Clock:      func() time.Time { return wantTime },
 	})
-	require.NoError(t, err)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 
 	require.JSONEq(t, want, string(got))
 }
