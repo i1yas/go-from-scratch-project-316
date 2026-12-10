@@ -7,6 +7,8 @@
 
 ## Установка
 
+Требуется Go 1.26.11
+
 ```bash
 git clone https://github.com/i1yas/go-from-scratch-project-316.git
 cd go-from-scratch-project-316
