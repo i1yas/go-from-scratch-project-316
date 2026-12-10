@@ -77,11 +77,11 @@ func (a *assetResult) key() string {
 	return a.url.String()
 }
 
-type omitedResult struct{}
+type omittedResult struct{}
 
-func (*omitedResult) isResult() {}
+func (*omittedResult) isResult() {}
 
-func (or *omitedResult) key() string {
+func (or *omittedResult) key() string {
 	return ""
 }
 

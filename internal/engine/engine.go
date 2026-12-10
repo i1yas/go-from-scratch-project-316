@@ -363,7 +363,7 @@ func (e *Engine) checkPage(ctx context.Context, p *pageResult, l link) (bool, re
 	}
 
 	if !responseContainsDocument(resp) || e.isExternalURL(p.url) {
-		return true, &omitedResult{}
+		return true, &omittedResult{}
 	}
 
 	return false, nil
@@ -389,7 +389,7 @@ func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) resul
 			return page
 		}
 
-		return &omitedResult{}
+		return &omittedResult{}
 	}
 
 	doc, err := goquery.NewDocumentFromReader(resp.Body)
