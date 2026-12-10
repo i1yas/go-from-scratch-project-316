@@ -62,7 +62,10 @@ func TestSmoke_AnalyzeEmptyPage(t *testing.T) {
 }
 
 func TestSmoke_TerminateAfterLinksCollected(t *testing.T) {
+	blockingPageVisited := make(chan struct{})
+
 	blockReq := make(chan struct{})
+	defer close(blockReq)
 
 	rootPageContent := []byte(`
 	<html>
@@ -82,8 +85,8 @@ func TestSmoke_TerminateAfterLinksCollected(t *testing.T) {
 			_, err := w.Write(rootPageContent)
 			require.NoError(t, err)
 		case "/blocking":
-			close(blockReq)
-			w.WriteHeader(200)
+			close(blockingPageVisited)
+			<-blockReq
 		}
 	})
 
@@ -116,7 +119,7 @@ func TestSmoke_TerminateAfterLinksCollected(t *testing.T) {
 	}()
 
 	select {
-	case <-blockReq:
+	case <-blockingPageVisited:
 		err := cmd.Process.Signal(syscall.SIGTERM)
 		require.NoError(t, err)
 	case <-time.After(time.Second * 5):
