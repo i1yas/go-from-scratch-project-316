@@ -67,12 +67,10 @@ func Analyze(ctx context.Context, opts Options) ([]byte, error) {
 		return nil, err
 	}
 
-	report, err := e.Analyze(ctx)
-	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+	report, reportErr := e.Analyze(ctx)
+	if reportErr != nil && !errors.Is(reportErr, context.Canceled) && !errors.Is(reportErr, context.DeadlineExceeded) {
 		return nil, err
 	}
-
-	reportErr := err
 
 	output, err := formatter.Format(report, opts.IndentJSON)
 	if err != nil {
