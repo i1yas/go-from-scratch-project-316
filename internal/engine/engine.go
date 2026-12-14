@@ -592,7 +592,16 @@ func (e *Engine) externalRedirect(resp *http.Response) *http.Response {
 }
 
 func (e *Engine) isInternalURL(u *url.URL) bool {
-	return e.rootURL.Host == u.Host
+	if e.rootURL.Scheme != u.Scheme {
+		return false
+	}
+
+	if e.rootURL.Host == u.Host {
+		return true
+	}
+
+	return e.rootURL.Hostname() == u.Hostname() &&
+		weburl.PortOrFallback(e.rootURL) == weburl.PortOrFallback(u)
 }
 
 func (e *Engine) isExternalURL(u *url.URL) bool {

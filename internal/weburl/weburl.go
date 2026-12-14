@@ -43,6 +43,23 @@ func FromURL(u *url.URL) (*url.URL, error) {
 	return result, nil
 }
 
+// PortOrFallback returns specified port or fallback port for http and https urls
+func PortOrFallback(u *url.URL) string {
+	port := u.Port()
+	if port != "" {
+		return port
+	}
+
+	switch u.Scheme {
+	case "http":
+		return "80"
+	case "https":
+		return "443"
+	default:
+		return ""
+	}
+}
+
 var idnaProfile = idna.New(
 	// NOTE: convert alternative unicode characters, reject unsupported characters (UTS #46, IETF/STD 3)
 	idna.MapForLookup(),

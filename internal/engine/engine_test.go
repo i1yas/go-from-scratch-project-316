@@ -2526,6 +2526,82 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 	})
 }
 
+func TestEngine_IsInternalURL(t *testing.T) {
+	cases := []struct {
+		name    string
+		rootURL string
+		input   string
+		want    bool
+	}{
+		{
+			name:    "same domain is internal",
+			rootURL: "http://test.com",
+			input:   "http://test.com/page",
+			want:    true,
+		},
+		{
+			name:    "other domain is not internal",
+			rootURL: "http://test.com",
+			input:   "http://example.com/page",
+			want:    false,
+		},
+		{
+			name:    "subdomain is not internal",
+			rootURL: "http://test.com",
+			input:   "http://sub.test.com/page",
+			want:    false,
+		},
+		{
+			name:    "http and https are not same host",
+			rootURL: "http://test.com",
+			input:   "https://test.com/page",
+			want:    false,
+		},
+		{
+			name:    "http root url with 80 port is same as no port",
+			rootURL: "http://test.com:80",
+			input:   "http://test.com/page",
+			want:    true,
+		},
+		{
+			name:    "http input with 80 port is same as no port",
+			rootURL: "http://test.com",
+			input:   "http://test.com:80/page",
+			want:    true,
+		},
+		{
+			name:    "https root url with 443 port is same as no port",
+			rootURL: "https://test.com:443",
+			input:   "https://test.com/page",
+			want:    true,
+		},
+		{
+			name:    "https input with 443 port is same as no port",
+			rootURL: "https://test.com",
+			input:   "https://test.com:443/page",
+			want:    true,
+		},
+		{
+			name:    "input with other port is not internal",
+			rootURL: "https://test.com:443",
+			input:   "https://test.com:8080/page",
+			want:    false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e, err := New(Options{
+				URL:        tc.rootURL,
+				HTTPClient: &http.Client{},
+			})
+			require.NoError(t, err)
+
+			require.Equal(t, tc.want, e.isInternalURL(testURL(t, tc.input)))
+		})
+	}
+}
+
 func TestEngine_InvalidOptions(t *testing.T) {
 	cases := []struct {
 		name string
