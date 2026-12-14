@@ -198,7 +198,7 @@ func TestAnalyze_PartialReportAfterContextCancel(t *testing.T) {
 	require.NoError(t, err)
 
 	want := string(loadFixture(t, "partial-report-output.txt"))
-	want = strings.ReplaceAll(want, "[[BROKEN_LINK_ERROR]]", `Head \"http://test.com/link\": context canceled`)
+	want = strings.ReplaceAll(want, "[[BROKEN_LINK_ERROR]]", `Get \"http://test.com/link\": context canceled`)
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/": {Status: 200, Body: pageContent, ContentType: "text/html"},
@@ -248,7 +248,7 @@ func TestAnalyze_PartialReportAfterContextDeadlineExceeded(t *testing.T) {
 	require.NoError(t, err)
 
 	want := string(loadFixture(t, "partial-report-output.txt"))
-	want = strings.ReplaceAll(want, "[[BROKEN_LINK_ERROR]]", `Head \"http://test.com/link\": context deadline exceeded`)
+	want = strings.ReplaceAll(want, "[[BROKEN_LINK_ERROR]]", `Get \"http://test.com/link\": context deadline exceeded`)
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/": {Status: 200, Body: pageContent, ContentType: "text/html"},

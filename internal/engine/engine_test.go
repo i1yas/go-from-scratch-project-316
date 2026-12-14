@@ -82,11 +82,11 @@ func TestEngineAnalyze_WellFormedPage(t *testing.T) {
 	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
 	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/"))
 
-	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/working"))
-	assert.Equal(t, 0, server.CallsCountToRoute("GET", "/working"))
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/working"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/working"))
 
-	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/broken"))
-	assert.Equal(t, 0, server.CallsCountToRoute("GET", "/broken"))
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/broken"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/broken"))
 
 	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "example.com/home"))
 	assert.Equal(t, 0, server.CallsCountToRoute("GET", "example.com/home"))
@@ -362,22 +362,12 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 				HTTPStatus: 200,
 				Status:     "ok",
 				Assets: map[string]*Asset{
-					"http://test.com/image.png": {
+					"http://external.com/image.png": {
 						Type:       AssetTypeImage,
-						URL:        testURL(t, "http://test.com/image.png"),
+						URL:        testURL(t, "http://external.com/image.png"),
 						StatusCode: 200,
 						SizeBytes:  121,
 					},
-				},
-			},
-			{
-				URL:        testURL(t, "http://test.com/nested"),
-				Depth:      1,
-				HTTPStatus: 200,
-				Status:     "ok",
-				SEO: PageSEO{
-					HasTitle: true,
-					Title:    "Document",
 				},
 			},
 		},
@@ -400,16 +390,17 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rootPageContent := []byte(`
 			<body>
-				<a href="/nested">Nested</a>
-				<img src="/image.png">
+				<a href="http://external.com/nested">Nested</a>
+				<img src="http://external.com/image.png">
 			</body>
 			`)
 
 			server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-				"/":          {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+				"/": {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+			}, map[string]tu.TestServerRoute{
 				"/nested":    {Fn: handlerWithHeadStatus(tc.headStatus, nestedPageContent, "text/html")},
 				"/image.png": {Fn: handlerWithHeadStatus(tc.headStatus, make([]byte, 121), "image/png")},
-			}, nil)
+			})
 
 			e, err := New(Options{
 				URL:        "http://test.com",
@@ -432,21 +423,21 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 							HTTPStatus: 200,
 							Status:     "ok",
 							Assets: map[string]*Asset{
-								"http://test.com/image.png": {
+								"http://external.com/image.png": {
 									Type:       AssetTypeImage,
-									URL:        testURL(t, "http://test.com/image.png"),
+									URL:        testURL(t, "http://external.com/image.png"),
 									Error:      errorTextFromStatusCode(tc.headStatus),
 									StatusCode: tc.headStatus,
 								},
 							},
 							BrokenLinks: map[string]*BrokenLink{
-								"http://test.com/nested": {
-									URL:        testURL(t, "http://test.com/nested"),
+								"http://external.com/nested": {
+									URL:        testURL(t, "http://external.com/nested"),
 									Error:      errorTextFromStatusCode(tc.headStatus),
 									StatusCode: tc.headStatus,
 								},
-								"http://test.com/image.png": {
-									URL:        testURL(t, "http://test.com/image.png"),
+								"http://external.com/image.png": {
+									URL:        testURL(t, "http://external.com/image.png"),
 									Error:      errorTextFromStatusCode(tc.headStatus),
 									StatusCode: tc.headStatus,
 								},
@@ -467,11 +458,11 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 			assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
 			assert.Equal(t, 1, server.CallsCountToRoute("GET", "/"))
 
-			assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/nested"))
-			assert.Equal(t, 1, server.CallsCountToRoute("GET", "/nested"), "should make only 1 request to GET /nested")
+			assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "external.com/nested"))
+			assert.Equal(t, 1, server.CallsCountToRoute("GET", "external.com/nested"))
 
-			assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/image.png"))
-			assert.Equal(t, 1, server.CallsCountToRoute("GET", "/image.png"))
+			assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "external.com/image.png"))
+			assert.Equal(t, 1, server.CallsCountToRoute("GET", "external.com/image.png"))
 		})
 	}
 }
@@ -552,10 +543,11 @@ func TestEngineAnalyze_PagesFetchedOnce(t *testing.T) {
 	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
 	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/"))
 
-	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/working"))
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/working"))
 	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/working"))
 
-	assert.Equal(t, 1, server.CallsCountToURI("/broken"))
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/broken"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/broken"))
 }
 
 func TestEngineAnalyze_RestrictDepth(t *testing.T) {
@@ -1182,7 +1174,7 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 			name:            "enough retries, no broken links",
 			serverFails:     2,
 			retries:         3,
-			wantNestedCalls: 3 + 1,
+			wantNestedCalls: 3,
 			wantPages:       2,
 			wantBrokenLinks: 0,
 			onServerFail: func(w http.ResponseWriter, _ *http.Request) {
@@ -1193,7 +1185,7 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 			name:            "just enough retries, no broken links",
 			serverFails:     3,
 			retries:         3,
-			wantNestedCalls: 4 + 1,
+			wantNestedCalls: 4,
 			wantPages:       2,
 			wantBrokenLinks: 0,
 			onServerFail: func(w http.ResponseWriter, _ *http.Request) {
@@ -1787,11 +1779,11 @@ func TestEngineAnalyze_BrokenLinks(t *testing.T) {
 
 	server.WaitPendingRequests()
 
-	require.Equal(t, 1, server.CallsCountToRoute("HEAD", "/broken-1"))
-	require.Equal(t, 0, server.CallsCountToRoute("GET", "/broken-1"))
+	require.Equal(t, 0, server.CallsCountToRoute("HEAD", "/broken-1"))
+	require.Equal(t, 1, server.CallsCountToRoute("GET", "/broken-1"))
 
-	require.Equal(t, 1, server.CallsCountToRoute("HEAD", "/broken-2"))
-	require.Equal(t, 0, server.CallsCountToRoute("GET", "/broken-2"))
+	require.Equal(t, 0, server.CallsCountToRoute("HEAD", "/broken-2"))
+	require.Equal(t, 1, server.CallsCountToRoute("GET", "/broken-2"))
 }
 
 func TestEngineAnalyze_PageWithoutLinks(t *testing.T) {
@@ -2440,14 +2432,14 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 
 		server.WaitPendingRequests()
 
-		require.Equal(t, 1, server.CallsCountToRoute("HEAD", "external.com/page"))
-		require.Equal(t, 0, server.CallsCountToRoute("GET", "external.com/page"))
+		assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "external.com/page"))
+		assert.Equal(t, 1, server.CallsCountToRoute("GET", "external.com/page"))
 
-		require.Equal(t, 1, server.CallsCountToRoute("HEAD", "external.com/broken"))
-		require.Equal(t, 0, server.CallsCountToRoute("GET", "external.com/broken"))
+		assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "external.com/broken"))
+		assert.Equal(t, 1, server.CallsCountToRoute("GET", "external.com/broken"))
 
-		require.Equal(t, 1, server.CallsCountToRoute("HEAD", "external.com/broken-net-err"))
-		require.Equal(t, 0, server.CallsCountToRoute("GET", "external.com/broken-net-err"))
+		assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "external.com/broken-net-err"))
+		assert.Equal(t, 1, server.CallsCountToRoute("GET", "external.com/broken-net-err"))
 	})
 
 	t.Run("on asset", func(t *testing.T) {

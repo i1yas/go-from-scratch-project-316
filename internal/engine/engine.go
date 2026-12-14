@@ -303,6 +303,10 @@ func (e *Engine) worker(ctx context.Context, params workerParams) {
 func (e *Engine) analyzeLink(ctx context.Context, l link) result {
 	switch l.typ {
 	case pageLink:
+		if e.isExternalURL(l.url) {
+			return e.checkPage(ctx, l)
+		}
+
 		return e.analyzePage(ctx, l)
 	case assetLink:
 		return e.analyzeAsset(ctx, l)
@@ -323,15 +327,6 @@ func (e *Engine) analyzePage(ctx context.Context, l link) result {
 		parent:       l.parent,
 	}
 
-	if p.depth != 0 {
-		ok, checkResult := e.checkPage(ctx, p, l)
-		if ok {
-			return checkResult
-		}
-
-		defer closeBody(p.checkResp)
-	}
-
 	resp, reqErr := e.loadURL(ctx, l.url, p.checkResp)
 
 	defer closeBody(resp)
@@ -350,23 +345,27 @@ func (e *Engine) analyzePage(ctx context.Context, l link) result {
 	return e.analyzePageContent(p, resp)
 }
 
-func (e *Engine) checkPage(ctx context.Context, p *pageResult, l link) (bool, result) {
+func (e *Engine) checkPage(ctx context.Context, l link) result {
+	p := &pageResult{
+		url:          l.url,
+		depth:        l.depth,
+		discoveredAt: e.clock(),
+		parent:       l.parent,
+	}
+
 	resp, reqErr := e.checkURL(ctx, l.url)
-	p.checkResp = resp
+
+	defer closeBody(resp)
 
 	if e.analyzePageRedirect(p, resp) {
-		return true, p
+		return p
 	}
 
 	if e.analyzePageError(p, resp, reqErr) {
-		return true, p
+		return p
 	}
 
-	if !responseContainsDocument(resp) || e.isExternalURL(p.url) {
-		return true, &omittedResult{}
-	}
-
-	return false, nil
+	return &omittedResult{}
 }
 
 func (e *Engine) analyzePageRedirect(page *pageResult, resp *http.Response) bool {
