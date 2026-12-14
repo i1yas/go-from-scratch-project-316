@@ -97,6 +97,89 @@ func TestExtractLinks_PageWithLinks(t *testing.T) {
 	requireLinksMatch(t, wantLinks, gotLinks)
 }
 
+func TestExtractLinks_PageWithBase(t *testing.T) {
+	pageContent := loadFixture(t, "page-with-base.html")
+	pageContentReader := bytes.NewReader(pageContent)
+
+	doc, err := goquery.NewDocumentFromReader(pageContentReader)
+	require.NoError(t, err)
+
+	gotLinks := ExtractLinks(doc, docURL(t))
+
+	wantLinks := []Link{
+		{
+			Source: LinkSourceStyle,
+			URL:    testURL(t, "http://other.test/alt-style.css"),
+		},
+		{
+			Source: LinkSourceStyle,
+			URL:    testURL(t, "http://other.test/style.css"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://other.test/link"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://other.test/base?param=value"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://other.test/relative-with-dot"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://other.test/relative-with-dot?param=value"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://other.test/relative-no-dot"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://other.test/relative-no-dot?param=value"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://other.test/relative-5-dir-up"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://other.test/relative-5-dir-up?param=value"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://other.test/item-1"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://other.test/item-2"),
+		},
+		{
+			Source: LinkSourceImage,
+			URL:    testURL(t, "http://other.test/image"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://other.test/banner"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "https://example.com/page?param=value"),
+		},
+		{
+			Source: LinkSourceAnchor,
+			URL:    testURL(t, "http://example.com/page?param=value"),
+		},
+		{
+			Source: LinkSourceScript,
+			URL:    testURL(t, "http://other.test/script.js"),
+		},
+	}
+
+	requireLinksMatch(t, wantLinks, gotLinks)
+}
+
 func TestExtractLinks_PageWithoutLinks(t *testing.T) {
 	pageContent := loadFixture(t, "page-without-links.html")
 	pageContentReader := bytes.NewReader(pageContent)

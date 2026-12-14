@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <link rel="stylesheet" href="/style.css" title="Main style">
+    <link rel="alternate STYLESHEET" href="/alt-style.css" title="Alt style">
+    
+    <base href="http://other.test/base">
+</headk>
+<body>
+    <p>Lorem ipsum, dolor sit amet consectetur adipisicing elit. Quis, quos!</p>
+    <a href="/link">Link</a>
+
+    <a href="?param=value">Same path with qs</a>
+    <a href="#some-section">Same path with hash</a>
+
+    <a href="./relative-with-dot">Relative link</a>
+    <a href="./relative-with-dot?param=value">Relative link with qs</a>
+
+    <a href="relative-no-dot">Relative link</a>
+    <a href="relative-no-dot?param=value">Relative link with qs</a>
+
+    <a href="./../../../../../relative-5-dir-up">Relative link</a>
+    <a href="./../../../../../relative-5-dir-up?param=value">Relative link with qs</a>
+
+
+    <p>Lorem, ipsum.</p>
+    <ul>
+        <li>
+            <a href="/item-1">Item 1</a>
+        </li>
+        <li>
+            <a href="/item-2">Item 1</a>
+        </li>
+    </ul>
+    
+    <a href="/banner">
+        <img src="/image" alt="">
+    </a>
+    
+    <a href="https://example.com/page?param=value">External page</a>
+    <a href="//example.com/page?param=value">External page inherit schema</a>
+    
+    <a href="//">Invalid link with slashes</a>
+    
+    <script src="/script.js"></script>
+</body>
+</html>

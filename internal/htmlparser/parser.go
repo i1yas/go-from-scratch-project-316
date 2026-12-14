@@ -35,12 +35,37 @@ type Link struct {
 func ExtractLinks(doc *goquery.Document, docURL *url.URL) []Link {
 	var links []Link
 
+	baseURL, ok := parseBaseURL(doc)
+	if !ok {
+		baseURL = docURL
+	}
+
 	doc.Each(func(i int, s *goquery.Selection) {
 		node := s.Nodes[i]
-		links = append(links, extractLinksFromNode(node, docURL)...)
+		links = append(links, extractLinksFromNode(node, baseURL)...)
 	})
 
 	return links
+}
+
+func parseBaseURL(doc *goquery.Document) (*url.URL, bool) {
+	baseSel := doc.Find("head > base")
+
+	if baseSel.Length() == 0 {
+		return nil, false
+	}
+
+	baseHref, ok := baseSel.Attr("href")
+	if !ok {
+		return nil, false
+	}
+
+	baseURL, err := url.Parse(baseHref)
+	if err != nil {
+		return nil, false
+	}
+
+	return baseURL, true
 }
 
 func extractLinksFromNode(node *html.Node, docURL *url.URL) []Link {
