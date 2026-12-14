@@ -20,15 +20,15 @@ type Report struct {
 
 // PageReport contains formatted page report
 type PageReport struct {
-	URL          string       `json:"url"`
-	Depth        int          `json:"depth"`
-	HTTPStatus   int          `json:"http_status"`
-	Status       string       `json:"status,omitempty"`
-	Error        string       `json:"error,omitempty"`
-	SEO          PageSEO      `json:"seo"`
-	Assets       []Asset      `json:"assets"`
-	BrokenLinks  []BrokenLink `json:"broken_links"`
-	DiscoveredAt string       `json:"discovered_at"`
+	URL          string             `json:"url"`
+	Depth        int                `json:"depth"`
+	HTTPStatus   int                `json:"http_status"`
+	Status       string             `json:"status,omitempty"`
+	Error        string             `json:"error,omitempty"`
+	SEO          PageSEO            `json:"seo"`
+	Assets       []AssetReport      `json:"assets"`
+	BrokenLinks  []BrokenLinkReport `json:"broken_links"`
+	DiscoveredAt string             `json:"discovered_at"`
 }
 
 func (p PageReport) sortKey() string {
@@ -44,15 +44,15 @@ type PageSEO struct {
 	Description    string `json:"description"`
 }
 
-// BrokenLink contains formatted info about broken link
-type BrokenLink struct {
+// BrokenLinkReport contains formatted info about broken link
+type BrokenLinkReport struct {
 	URL        string `json:"url"`
 	StatusCode int    `json:"status_code,omitempty"`
 	Error      string `json:"error,omitempty"`
 }
 
-// Asset contains formatted info about asset
-type Asset struct {
+// AssetReport contains formatted info about asset
+type AssetReport struct {
 	URL        string `json:"url"`
 	Type       string `json:"type"`
 	SizeBytes  int64  `json:"size_bytes"`
@@ -100,13 +100,13 @@ func convertReport(report engine.Report) Report {
 
 func convertPageReport(page engine.PageReport) PageReport {
 	var (
-		assets      []Asset
-		brokenLinks []BrokenLink
+		assets      []AssetReport
+		brokenLinks []BrokenLinkReport
 	)
 
 	if page.Error == "" {
-		assets = make([]Asset, 0, len(page.Assets))
-		brokenLinks = make([]BrokenLink, 0, len(page.BrokenLinks))
+		assets = make([]AssetReport, 0, len(page.Assets))
+		brokenLinks = make([]BrokenLinkReport, 0, len(page.BrokenLinks))
 	}
 
 	for _, asset := range page.Assets {
@@ -146,8 +146,8 @@ func convertPageReport(page engine.PageReport) PageReport {
 	return report
 }
 
-func convertAsset(asset engine.Asset) Asset {
-	result := Asset{
+func convertAsset(asset engine.Asset) AssetReport {
+	result := AssetReport{
 		URL:        asset.URL.String(),
 		Type:       string(asset.Type),
 		StatusCode: asset.StatusCode,
@@ -161,8 +161,8 @@ func convertAsset(asset engine.Asset) Asset {
 	return result
 }
 
-func convertBrokenLink(bl engine.BrokenLink) BrokenLink {
-	result := BrokenLink{
+func convertBrokenLink(bl engine.BrokenLink) BrokenLinkReport {
+	result := BrokenLinkReport{
 		URL:        bl.URL.String(),
 		StatusCode: bl.StatusCode,
 	}
@@ -182,13 +182,13 @@ func comparePages(a, b PageReport) int {
 	return strings.Compare(a.sortKey(), b.sortKey())
 }
 
-func compareAssets(a, b Asset) int {
+func compareAssets(a, b AssetReport) int {
 	return strings.Compare(
 		a.Type+a.URL,
 		b.Type+b.URL,
 	)
 }
 
-func compareBrokenLinks(a, b BrokenLink) int {
+func compareBrokenLinks(a, b BrokenLinkReport) int {
 	return strings.Compare(a.URL, b.URL)
 }

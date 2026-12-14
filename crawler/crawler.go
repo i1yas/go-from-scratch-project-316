@@ -42,10 +42,10 @@ type (
 	Report formatter.Report
 	// PageReport contains collected information about page
 	PageReport formatter.PageReport
-	// Asset contains information about asset from page
-	Asset formatter.Asset
-	// BrokenLink contains information about broken link from page
-	BrokenLink formatter.BrokenLink
+	// AssetReport contains information about asset from page
+	AssetReport formatter.AssetReport
+	// BrokenLinkReport contains information about broken link from page
+	BrokenLinkReport formatter.BrokenLinkReport
 )
 
 // Analyze runs crawler on website and returns JSON report
