@@ -53,6 +53,16 @@ func TestDocumentTypeFromContentType(t *testing.T) {
 			contentType: " application/rss+xml ; charset=utf-8;  boundary=ExampleBoundaryString",
 			want:        documentTypeRSS,
 		},
+		{
+			name:        "text.html with upper case is html",
+			contentType: "Text/HTML",
+			want:        documentTypeHTML,
+		},
+		{
+			name:        "text.xml with upper case is html",
+			contentType: "TEXT/XML",
+			want:        documentTypeXML,
+		},
 
 		{
 			name:           "text.plain is not supported",

@@ -26,6 +26,8 @@ func documentTypeFromContentType(contentType string) (documentType, bool) {
 		return "", false
 	}
 
+	contentType = strings.ToLower(contentType)
+
 	parts := strings.Split(contentType, ";")
 	t := strings.TrimSpace(parts[0])
 
