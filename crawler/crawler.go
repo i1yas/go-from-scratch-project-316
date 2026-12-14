@@ -39,13 +39,13 @@ type Options struct {
 
 type (
 	// Report contains collected infromation about website
-	Report formatter.Report
+	Report = formatter.Report
 	// PageReport contains collected information about page
-	PageReport formatter.PageReport
+	PageReport = formatter.PageReport
 	// AssetReport contains information about asset from page
-	AssetReport formatter.AssetReport
+	AssetReport = formatter.AssetReport
 	// BrokenLinkReport contains information about broken link from page
-	BrokenLinkReport formatter.BrokenLinkReport
+	BrokenLinkReport = formatter.BrokenLinkReport
 )
 
 // Analyze runs crawler on website and returns JSON report
