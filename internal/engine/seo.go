@@ -38,7 +38,7 @@ func analyzeSEOFromHTML(doc *goquery.Document) PageSEO {
 	seo.Title = trimSpaceSymbols(titleSel.First().Text())
 
 	descSel := doc.
-		Find(`html > head > meta[name="description"]`)
+		Find(`html > head > meta[name="description" i]`)
 
 	seo.HasDescription = descSel.Length() > 0
 

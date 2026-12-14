@@ -98,6 +98,24 @@ func TestAnalyzeSEO(t *testing.T) {
 			},
 		},
 		{
+			name:    "html page has description with uppercase name attr",
+			docType: documentTypeHTML,
+			input: `
+			<html>
+			<head>
+				<meta name="DESCRIPTION" content="My name attr in uppercase">
+			</head>
+			</html>
+			`,
+			want: PageSEO{
+				HasTitle:       false,
+				HasDescription: true,
+				HasH1:          false,
+				Title:          "",
+				Description:    "My name attr in uppercase",
+			},
+		},
+		{
 			name:    "html page has empty title",
 			docType: documentTypeHTML,
 			input: `
