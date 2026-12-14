@@ -143,6 +143,8 @@ func cssHrefFromLinkTag(node *html.Node) (string, bool) {
 		return "", false
 	}
 
+	rel = strings.ToLower(rel)
+
 	relParts := strings.Fields(rel)
 	if slices.Contains(relParts, "stylesheet") {
 		return href, true
