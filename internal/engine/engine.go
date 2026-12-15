@@ -327,7 +327,7 @@ func (e *Engine) analyzePage(ctx context.Context, l link) result {
 		parent:       l.parent,
 	}
 
-	resp, reqErr := e.loadURL(ctx, l.url, p.checkResp)
+	resp, reqErr := e.loadURL(ctx, l.url, nil)
 
 	defer closeBody(resp)
 
