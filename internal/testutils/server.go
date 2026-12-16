@@ -56,21 +56,18 @@ func SetupTestServer(
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		server.requestsWG.Add(1)
+		defer server.requestsWG.Done()
 
 		reqT := time.Now()
 
-		defer func() {
-			server.mu.Lock()
-			server.calls = append(server.calls, call{
-				method: r.Method,
-				uri:    r.Host + r.RequestURI,
-				host:   r.Host,
-				time:   reqT,
-			})
-			server.mu.Unlock()
-
-			server.requestsWG.Done()
-		}()
+		server.mu.Lock()
+		server.calls = append(server.calls, call{
+			method: r.Method,
+			uri:    r.Host + r.RequestURI,
+			host:   r.Host,
+			time:   reqT,
+		})
+		server.mu.Unlock()
 
 		if r.Host != host {
 			handleTestRequest(externalRoutesMapper, w, r)
