@@ -503,6 +503,10 @@ func (e *Engine) analyzeAssetSize(
 
 	sizeBytes, err := responseBodySize(reqResult.Response)
 	if err != nil {
+		if e.reqstr.RetriesLeft(reqResult) > 0 {
+			return e.analyzeAssetSize(ctx, l, e.loadURL, &reqResult)
+		}
+
 		asset.err = err
 
 		return asset, true
