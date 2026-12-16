@@ -43,6 +43,11 @@ func FromURL(u *url.URL) (*url.URL, error) {
 	return result, nil
 }
 
+var schemeToDefaultPort = map[string]string{
+	"http":  "80",
+	"https": "443",
+}
+
 // PortOrFallback returns specified port or fallback port for http and https urls
 func PortOrFallback(u *url.URL) string {
 	port := u.Port()
@@ -50,14 +55,7 @@ func PortOrFallback(u *url.URL) string {
 		return port
 	}
 
-	switch u.Scheme {
-	case "http":
-		return "80"
-	case "https":
-		return "443"
-	default:
-		return ""
-	}
+	return schemeToDefaultPort[u.Scheme]
 }
 
 var idnaProfile = idna.New(
@@ -88,7 +86,21 @@ func normalizeURL(u *url.URL) error {
 
 	u.Host = host
 
+	omitDefaultPort(u)
+
 	return nil
+}
+
+func omitDefaultPort(u *url.URL) {
+	port := u.Port()
+
+	if port == "" {
+		return
+	}
+
+	if port == schemeToDefaultPort[u.Scheme] {
+		u.Host = u.Hostname()
+	}
 }
 
 func validateURL(u *url.URL) error {

@@ -74,6 +74,21 @@ func TestParse(t *testing.T) {
 			want:  "http://example.com/page",
 		},
 		{
+			name:  "http 80 port omitted",
+			input: "http://example.com:80/page",
+			want:  "http://example.com/page",
+		},
+		{
+			name:  "https 443 port omitted",
+			input: "https://example.com:443/page",
+			want:  "https://example.com/page",
+		},
+		{
+			name:  "mismatching port preserved",
+			input: "https://example.com:80/page",
+			want:  "https://example.com:80/page",
+		},
+		{
 			name:  "failed to parse",
 			input: "://example.com",
 			err:   ErrFailedToParse,
