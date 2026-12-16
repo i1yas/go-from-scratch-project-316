@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	tu "code/internal/testutils"
 )
 
 type analyzeRunResult struct {
@@ -186,5 +189,23 @@ func waitWithTimeout[T any](t *testing.T, ch <-chan T, timeout time.Duration, me
 	case <-time.After(timeout):
 		t.Fatal(message)
 		return zero
+	}
+}
+
+func triggerUnexpectedEOF(w http.ResponseWriter) {
+	_, err := w.Write(make([]byte, 50))
+	if err != nil {
+		log.Printf("failed to write: %v\n", err)
+		w.WriteHeader(500)
+
+		return
+	}
+
+	err = tu.FlushAndClose(w)
+	if err != nil {
+		log.Printf("flush and close: %v\n", err)
+		w.WriteHeader(500)
+
+		return
 	}
 }

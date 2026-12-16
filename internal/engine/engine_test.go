@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1375,6 +1376,111 @@ func TestEngineAnalyze_RetriesBackoff(t *testing.T) {
 		require.GreaterOrEqual(t, gotDelays[1], 2*delay-slack)
 		require.GreaterOrEqual(t, gotDelays[2], 4*delay-slack)
 	})
+}
+
+func TestEngine_RetryAfterUnexpectedEOF(t *testing.T) {
+	failingHandler := func(failsCount int32, body []byte, contentType string) http.HandlerFunc {
+		fails := int32(0)
+
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "HEAD" {
+				w.WriteHeader(200)
+				return
+			}
+
+			w.Header().Set("Content-Type", contentType)
+
+			failesLeft := failsCount + 1 - atomic.AddInt32(&fails, 1)
+			if failesLeft > 0 {
+				triggerUnexpectedEOF(w)
+
+				return
+			}
+
+			_, err := w.Write(body)
+			if err != nil {
+				log.Printf("failed to write: %v\n", err)
+				w.WriteHeader(500)
+
+				return
+			}
+		})
+	}
+
+	rootPageContent := []byte(`
+	<html>
+		<body>
+			<a href="/nested">Nested</a>
+			<a href="/broken">Broken</a>
+		</body>
+	</html>
+	`)
+
+	nestedPageContent := []byte(`
+	<html>
+		<head>
+			<title>nested</title>
+		</head>
+	</html>
+	`)
+
+	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+		"/":       {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+		"/nested": {Fn: failingHandler(1, nestedPageContent, "text/html")},
+		"/broken": {Fn: failingHandler(10, make([]byte, 100), "text/html")},
+	}, nil)
+
+	retries := 3
+
+	e, err := New(Options{
+		URL:        "http://test.com",
+		Depth:      10,
+		Retries:    retries,
+		HTTPClient: server.Client,
+	})
+	require.NoError(t, err)
+
+	got, err := e.Analyze(t.Context())
+	require.NoError(t, err)
+
+	want := Report{
+		RootURL: testURL(t, "http://test.com"),
+		Depth:   10,
+		Pages: []PageReport{
+			{
+				URL:        testURL(t, "http://test.com"),
+				Depth:      0,
+				HTTPStatus: 200,
+				Status:     "ok",
+				BrokenLinks: map[string]*BrokenLink{
+					"http://test.com/broken": {
+						URL:   testURL(t, "http://test.com/broken"),
+						Error: io.ErrUnexpectedEOF.Error(),
+					},
+				},
+			},
+			{
+				URL:        testURL(t, "http://test.com/nested"),
+				Depth:      1,
+				HTTPStatus: 200,
+				Status:     "ok",
+				SEO: PageSEO{
+					HasTitle: true,
+					Title:    "nested",
+				},
+			},
+		},
+	}
+
+	requireReportMatches(t, want, got)
+
+	server.WaitPendingRequests()
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/nested"))
+	assert.Equal(t, 2, server.CallsCountToRoute("GET", "/nested"))
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/broken"))
+	assert.Equal(t, 1+retries, server.CallsCountToRoute("GET", "/broken"))
 }
 
 func TestEngineAnalyze_Assets(t *testing.T) {
