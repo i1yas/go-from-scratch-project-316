@@ -347,7 +347,7 @@ func (e *Engine) analyzePage(ctx context.Context, l link, lastResult *requester.
 	p.status = statusText(loadResp.Status)
 	p.statusCode = loadResp.StatusCode
 
-	return e.analyzePageContent(p, loadResp)
+	return e.analyzePageContent(ctx, l, p, loadResult)
 }
 
 func (e *Engine) checkPage(ctx context.Context, l link) result {
@@ -388,7 +388,14 @@ func (e *Engine) analyzePageRedirect(page *pageResult, resp *http.Response) bool
 	return false
 }
 
-func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) result {
+func (e *Engine) analyzePageContent(
+	ctx context.Context,
+	l link,
+	page *pageResult,
+	reqResult requester.Result,
+) result {
+	resp := reqResult.Response
+
 	docType, isDocument := documentTypeFromContentType(resp.Header.Get("Content-Type"))
 
 	if !isDocument {
@@ -400,8 +407,14 @@ func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) resul
 	}
 
 	doc, err := goquery.NewDocumentFromReader(resp.Body)
-	if err != nil && e.analyzePageError(page, requester.Result{Err: err}) {
-		return page
+	if err != nil {
+		if e.reqstr.RetriesLeft(reqResult) > 0 {
+			return e.analyzePage(ctx, l, &reqResult)
+		}
+
+		if e.analyzePageError(page, requester.Result{Err: err}) {
+			return page
+		}
 	}
 
 	page.seo = analyzeSEO(doc, docType)
@@ -572,7 +585,7 @@ func (e *Engine) checkURL(ctx context.Context, u *url.URL, lastResult *requester
 	return e.reqstr.Do(ctx, req, lastResult), nil
 }
 
-func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResult *requester.Result, lastResult *requester.Result) (requester.Result, error) {
+func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResult, lastResult *requester.Result) (requester.Result, error) {
 	var checkResp *http.Response
 	if checkResult != nil {
 		checkResp = checkResult.Response
