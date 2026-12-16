@@ -83,6 +83,10 @@ func (r *Requester) Do(ctx context.Context, request Request, lastResult *Result)
 			return Result{Err: ctx.Err()}
 		}
 
+		if lastResult != nil {
+			r.waitDelay(ctx, r.backoffAfter(*lastResult))
+		}
+
 		result := r.try(ctx, &request, lastResult)
 
 		if result.Response != nil && request.shouldSwitchMethod(result.Response) {
@@ -95,8 +99,6 @@ func (r *Requester) Do(ctx context.Context, request Request, lastResult *Result)
 		if r.RetriesLeft(result) > 0 && isRetriableResponse(result.Response, result.Err) {
 			result.CleanupIgnoreError()
 			lastResult = &result
-
-			r.waitDelay(ctx, r.backoffAfter(result))
 
 			continue
 		}
