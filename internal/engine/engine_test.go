@@ -1378,7 +1378,7 @@ func TestEngineAnalyze_RetriesBackoff(t *testing.T) {
 	})
 }
 
-func TestEngine_RetryAfterUnexpectedEOF(t *testing.T) {
+func TestEngineAnalyze_RetryAfterUnexpectedEOF(t *testing.T) {
 	failingHandler := func(failsCount int32, body []byte, contentType string) http.HandlerFunc {
 		fails := int32(0)
 
