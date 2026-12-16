@@ -2702,6 +2702,60 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 	})
 }
 
+func TestEngineAnalyze_RedirectRespectsDelay(t *testing.T) {
+	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+		"/": {Fn: func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "http://test.com/1", 302)
+		}},
+		"/1": {Fn: func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "http://test.com/2", 302)
+		}},
+		"/2": {Status: 200},
+	}, nil)
+
+	delay := time.Millisecond * 30
+	slack := time.Millisecond * 5
+
+	e, err := New(Options{
+		URL:        "http://test.com",
+		Depth:      1,
+		Delay:      delay,
+		HTTPClient: server.Client,
+	})
+	require.NoError(t, err)
+
+	got, err := e.Analyze(t.Context())
+	require.NoError(t, err)
+
+	want := Report{
+		RootURL: testURL(t, "http://test.com"),
+		Depth:   1,
+		Pages: []PageReport{
+			{
+				URL:        testURL(t, "http://test.com"),
+				Depth:      0,
+				Status:     "ok",
+				HTTPStatus: 200,
+			},
+		},
+	}
+
+	requireReportMatches(t, want, got)
+
+	server.WaitPendingRequests()
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/"))
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/1"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/1"))
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/2"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/2"))
+
+	require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t), delay-slack)
+}
+
 func TestEngine_IsInternalURL(t *testing.T) {
 	cases := []struct {
 		name    string
