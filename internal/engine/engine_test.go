@@ -2742,6 +2742,125 @@ func TestEngineAnalyze_RedirectRespectsDelay(t *testing.T) {
 	require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t), delay-slack)
 }
 
+func TestEngineAnalyze_ResolveLinkOnFinalRedirectedURL(t *testing.T) {
+	t.Run("internal pages", func(t *testing.T) {
+		targetPageContent := generatePageWithLinks([]string{"relative", "/absolute"})
+
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/": {Fn: func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "http://test.com/redirect/target", http.StatusFound)
+			}},
+			"/redirect/target": {Status: 200, Body: targetPageContent, ContentType: "text/html"},
+		}, nil)
+
+		e, err := New(Options{
+			URL:        "http://test.com",
+			Depth:      10,
+			HTTPClient: server.Client,
+		})
+		require.NoError(t, err)
+
+		got, err := e.Analyze(t.Context())
+		require.NoError(t, err)
+
+		want := Report{
+			RootURL: testURL(t, "http://test.com"),
+			Depth:   10,
+			Pages: []PageReport{
+				{
+					URL:        testURL(t, "http://test.com"),
+					Depth:      0,
+					HTTPStatus: 200,
+					Status:     "ok",
+					BrokenLinks: map[string]*BrokenLink{
+						"http://test.com/redirect/relative": {
+							URL:        testURL(t, "http://test.com/redirect/relative"),
+							StatusCode: 404,
+							Error:      "not found",
+						},
+						"http://test.com/absolute": {
+							URL:        testURL(t, "http://test.com/absolute"),
+							StatusCode: 404,
+							Error:      "not found",
+						},
+					},
+				},
+			},
+		}
+
+		requireReportMatches(t, want, got)
+	})
+
+	t.Run("external assets", func(t *testing.T) {
+		targetPageContent := []byte(`
+		<html>
+			<body>
+				<img src="relative.png">
+				<img src="/absolute.png">
+			</body>
+		</html>
+		`)
+
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/": {Fn: func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "http://test.com/redirect/target", http.StatusFound)
+			}},
+			"/redirect/target": {Status: 200, Body: targetPageContent, ContentType: "text/html"},
+		}, nil)
+
+		e, err := New(Options{
+			URL:        "http://test.com",
+			Depth:      10,
+			HTTPClient: server.Client,
+		})
+		require.NoError(t, err)
+
+		got, err := e.Analyze(t.Context())
+		require.NoError(t, err)
+
+		want := Report{
+			RootURL: testURL(t, "http://test.com"),
+			Depth:   10,
+			Pages: []PageReport{
+				{
+					URL:        testURL(t, "http://test.com"),
+					Depth:      0,
+					HTTPStatus: 200,
+					Status:     "ok",
+					Assets: map[string]*Asset{
+						"http://test.com/redirect/relative.png": {
+							URL:        testURL(t, "http://test.com/redirect/relative.png"),
+							Type:       AssetTypeImage,
+							StatusCode: 404,
+							Error:      "not found",
+						},
+						"http://test.com/absolute.png": {
+							URL:        testURL(t, "http://test.com/absolute.png"),
+							Type:       AssetTypeImage,
+							StatusCode: 404,
+							Error:      "not found",
+						},
+					},
+					BrokenLinks: map[string]*BrokenLink{
+						"http://test.com/redirect/relative.png": {
+							URL:        testURL(t, "http://test.com/redirect/relative.png"),
+							StatusCode: 404,
+							Error:      "not found",
+						},
+						"http://test.com/absolute.png": {
+							URL:        testURL(t, "http://test.com/absolute.png"),
+							StatusCode: 404,
+							Error:      "not found",
+						},
+					},
+				},
+			},
+		}
+
+		requireReportMatches(t, want, got)
+	})
+}
+
 func TestEngine_IsInternalURL(t *testing.T) {
 	cases := []struct {
 		name    string
