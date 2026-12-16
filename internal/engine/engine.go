@@ -327,7 +327,7 @@ func (e *Engine) analyzePage(ctx context.Context, l link, lastResult *requester.
 		parent:       l.parent,
 	}
 
-	loadResult, err := e.loadURL(ctx, l.url, nil, lastResult)
+	loadResult, err := e.loadURL(ctx, l.url, lastResult)
 	if err != nil {
 		return &unexpectedErrorResult{err: err}
 	}
@@ -468,57 +468,50 @@ func (e *Engine) analyzePageError(page *pageResult, reqResult requester.Result) 
 }
 
 func (e *Engine) analyzeAsset(ctx context.Context, l link) result {
+	checkResult, done := e.analyzeAssetSize(ctx, l, e.checkURL, nil)
+	if done {
+		return checkResult
+	}
+
+	loadResult, _ := e.analyzeAssetSize(ctx, l, e.loadURL, nil)
+
+	return loadResult
+}
+
+func (e *Engine) analyzeAssetSize(
+	ctx context.Context,
+	l link,
+	fetch func(context.Context, *url.URL, *requester.Result) (requester.Result, error),
+	lastReqResult *requester.Result,
+) (result, bool) {
 	asset := &assetResult{
 		url:    l.url,
 		typ:    assetTypeFromLink(l),
 		parent: l.parent,
 	}
 
-	checkResult, err := e.checkURL(ctx, l.url, nil)
+	reqResult, err := fetch(ctx, l.url, lastReqResult)
 	if err != nil {
-		return &unexpectedErrorResult{err: err}
+		return &unexpectedErrorResult{err: err}, true
 	}
 
-	defer checkResult.CleanupIgnoreError()
+	defer reqResult.CleanupIgnoreError()
 
-	if e.analyzeAssetError(asset, checkResult) {
-		return asset
+	if e.analyzeAssetError(asset, reqResult) {
+		return asset, true
 	}
 
-	sizeBytes, err := responseBodySize(checkResult.Response)
-	if err != nil {
-		asset.err = err
-		return asset
-	}
-
-	if sizeBytes > 0 {
-		asset.statusCode = checkResult.Response.StatusCode
-		asset.sizeBytes = sizeBytes
-
-		return asset
-	}
-
-	loadResult, err := e.loadURL(ctx, l.url, &checkResult, nil)
-	if err != nil {
-		return &unexpectedErrorResult{err: err}
-	}
-
-	defer loadResult.CleanupIgnoreError()
-
-	if e.analyzeAssetError(asset, loadResult) {
-		return asset
-	}
-
-	sizeBytes, err = responseBodySize(loadResult.Response)
+	sizeBytes, err := responseBodySize(reqResult.Response)
 	if err != nil {
 		asset.err = err
-		return asset
+
+		return asset, true
 	}
 
-	asset.statusCode = loadResult.Response.StatusCode
+	asset.statusCode = reqResult.Response.StatusCode
 	asset.sizeBytes = sizeBytes
 
-	return asset
+	return asset, sizeBytes > 0
 }
 
 func (e *Engine) analyzeAssetError(asset *assetResult, reqResult requester.Result) bool {
@@ -585,18 +578,7 @@ func (e *Engine) checkURL(ctx context.Context, u *url.URL, lastResult *requester
 	return e.reqstr.Do(ctx, req, lastResult), nil
 }
 
-func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResult, lastResult *requester.Result) (requester.Result, error) {
-	var checkResp *http.Response
-	if checkResult != nil {
-		checkResp = checkResult.Response
-	}
-
-	shouldReuseCheckResp := checkResp != nil && checkResp.Request != nil && checkResp.Request.Method == "GET"
-
-	if shouldReuseCheckResp {
-		return *checkResult, nil
-	}
-
+func (e *Engine) loadURL(ctx context.Context, u *url.URL, lastResult *requester.Result) (requester.Result, error) {
 	req, err := e.reqstr.PrepareRequest("GET", "", u)
 	if err != nil {
 		return requester.Result{}, err
