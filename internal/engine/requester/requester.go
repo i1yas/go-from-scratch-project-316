@@ -40,15 +40,25 @@ type Options struct {
 	Clock       func() time.Time
 }
 
+var ErrTooManyRedirects = errors.New("too many redirects")
+
+const maxRedirects = 10 // TODO: configure for Requester in options
+
 // NewRequester creates configured [Requester]
 func NewRequester(opts Options) *Requester {
+	client := *opts.Client
+
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+
 	return &Requester{
 		retries:     opts.Retries,
 		delay:       opts.Delay,
 		backoffBase: opts.BackoffBase,
 		timeout:     opts.Timeout,
 		userAgent:   opts.UserAgent,
-		client:      opts.Client,
+		client:      &client,
 		clock:       opts.Clock,
 
 		mu: &sync.Mutex{},
@@ -118,29 +128,44 @@ func (r *Requester) try(ctx context.Context, request *Request, lastResult *Resul
 		attempt = lastResult.attempt + 1
 	}
 
-	delay := r.scheduleRequest()
-	r.waitDelay(ctx, delay)
+	redirects := 0
 
-	attemptCtx, cancel := contextWithOptionalTimeout(ctx, r.timeout)
+	for {
+		delay := r.scheduleRequest()
+		r.waitDelay(ctx, delay)
 
-	httpReq := request.httpReq.WithContext(attemptCtx)
+		attemptCtx, cancel := contextWithOptionalTimeout(ctx, r.timeout)
 
-	resp, err := r.client.Do(httpReq)
+		httpReq := request.httpReq.WithContext(attemptCtx)
 
-	wrapBody(resp, cancel)
+		resp, err := r.client.Do(httpReq)
 
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		wrapBody(resp, cancel)
+
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return Result{
+				Response: resp,
+				Err:      err,
+				attempt:  attempt,
+			}
+		}
+
+		if isRedirect(resp) {
+			if redirects == maxRedirects {
+				return Result{Err: ErrTooManyRedirects}
+			}
+
+			if applyRedirect(request, resp) {
+				redirects++
+				continue
+			}
+		}
+
 		return Result{
 			Response: resp,
 			Err:      err,
 			attempt:  attempt,
 		}
-	}
-
-	return Result{
-		Response: resp,
-		Err:      err,
-		attempt:  attempt,
 	}
 }
 
@@ -286,4 +311,24 @@ func contextWithOptionalTimeout(ctx context.Context, timeout time.Duration) (con
 	}
 
 	return ctx, func() {}
+}
+
+func applyRedirect(request *Request, resp *http.Response) bool {
+	loc, err := resp.Location()
+	if err != nil {
+		return false
+	}
+
+	newHTTPReq, err := http.NewRequest(request.httpReq.Method, loc.String(), nil)
+	if err != nil {
+		return false
+	}
+
+	request.httpReq = newHTTPReq
+
+	return true
+}
+
+func isRedirect(resp *http.Response) bool {
+	return resp != nil && resp.StatusCode >= 300 && resp.StatusCode <= 399
 }
