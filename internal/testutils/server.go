@@ -284,6 +284,23 @@ func HijackAndCloseHandler() http.HandlerFunc {
 	}
 }
 
+// FlushAndClose flushes data written to body and closes connection
+func FlushAndClose(w http.ResponseWriter) error {
+	f, ok := w.(http.Flusher)
+	if !ok {
+		return errors.New("given ResponseWriter does not support Flusher")
+	}
+
+	f.Flush()
+
+	err := HijackAndClose(w)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
 // HijackAndClose hijacks response and closes connection
 func HijackAndClose(w http.ResponseWriter) error {
 	hj, ok := w.(http.Hijacker)
