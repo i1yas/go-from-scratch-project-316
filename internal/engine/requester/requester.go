@@ -78,14 +78,16 @@ func (r *Requester) PrepareRequest(
 
 // Do sends given [Request]
 func (r *Requester) Do(ctx context.Context, request Request) Result {
+	var lastResult *Result
 	for {
 		if ctx.Err() != nil {
 			return Result{Err: ctx.Err()}
 		}
 
-		result := r.try(ctx, &request)
+		result := r.try(ctx, &request, lastResult)
 		if result.needRetry {
 			result.CleanupIgnoreError()
+			lastResult = &result
 
 			r.waitDelay(ctx, result.retryBackoff)
 
@@ -96,7 +98,12 @@ func (r *Requester) Do(ctx context.Context, request Request) Result {
 	}
 }
 
-func (r *Requester) try(ctx context.Context, request *Request) Result {
+func (r *Requester) try(ctx context.Context, request *Request, lastResult *Result) Result {
+	attempt := 0
+	if lastResult != nil {
+		attempt = lastResult.attempt + 1
+	}
+
 	delay := r.scheduleRequest()
 	r.waitDelay(ctx, delay)
 
@@ -112,6 +119,7 @@ func (r *Requester) try(ctx context.Context, request *Request) Result {
 		return Result{
 			Response: resp,
 			Err:      err,
+			attempt:  attempt,
 		}
 	}
 
@@ -121,24 +129,25 @@ func (r *Requester) try(ctx context.Context, request *Request) Result {
 		return Result{
 			Response:  resp,
 			needRetry: true,
+			attempt:   attempt,
 		}
 	}
 
-	retriesLeft := r.retries - request.attempt
+	retriesLeft := r.retries - attempt
 
 	if retriesLeft > 0 && isRetriableResponse(resp, err) {
-		request.attempt++
-
 		return Result{
 			Response:     resp,
 			needRetry:    true,
-			retryBackoff: r.backoff(request.attempt),
+			retryBackoff: r.backoff(attempt + 1),
+			attempt:      attempt,
 		}
 	}
 
 	return Result{
 		Response: resp,
 		Err:      err,
+		attempt:  attempt,
 	}
 }
 
@@ -200,7 +209,6 @@ type Request struct {
 	method    string
 	altMethod string
 	httpReq   *http.Request
-	attempt   int
 }
 
 var switchMethodOnStatusMapper = map[int]struct{}{
@@ -234,6 +242,7 @@ type Result struct {
 	Err          error
 	needRetry    bool
 	retryBackoff time.Duration
+	attempt      int
 }
 
 // Cleanup releases resources
