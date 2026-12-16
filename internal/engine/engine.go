@@ -396,6 +396,8 @@ func (e *Engine) analyzePageContent(
 ) result {
 	resp := reqResult.Response
 
+	finalURL := reqResult.Response.Request.URL
+
 	docType, isDocument := documentTypeFromContentType(resp.Header.Get("Content-Type"))
 
 	if !isDocument {
@@ -423,7 +425,7 @@ func (e *Engine) analyzePageContent(
 		return page
 	}
 
-	links := htmlparser.ExtractLinks(doc, page.url)
+	links := htmlparser.ExtractLinks(doc, finalURL)
 
 	page.links = make([]link, 0, len(links))
 
