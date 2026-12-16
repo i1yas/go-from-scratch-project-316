@@ -1341,6 +1341,44 @@ func TestEngineAnalyze_RetriesBackoff(t *testing.T) {
 		require.GreaterOrEqual(t, gotDelays[2], 4*backoffBase-slack)
 	})
 
+	t.Run("without delay after read body error", func(t *testing.T) {
+		t.Parallel()
+
+		backoffBase := time.Millisecond * 30
+		slack := time.Millisecond * 5
+
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/html")
+				triggerUnexpectedEOF(w)
+			}},
+		}, nil)
+
+		e, err := New(Options{
+			URL:         "http://test.com",
+			Retries:     3,
+			BackoffBase: backoffBase,
+			HTTPClient:  server.Client,
+		})
+		require.NoError(t, err)
+
+		got, err := e.Analyze(t.Context())
+		require.NoError(t, err)
+
+		require.Equal(t, 1, len(got.Pages))
+		require.Equal(t, "error", got.Pages[0].Status)
+		require.Contains(t, got.Pages[0].Error, io.ErrUnexpectedEOF.Error())
+
+		server.WaitPendingRequests()
+
+		gotDelays := server.DelaysBetweenRequests()
+		require.Equal(t, 3, len(gotDelays))
+
+		require.GreaterOrEqual(t, gotDelays[0], backoffBase-slack)
+		require.GreaterOrEqual(t, gotDelays[1], 2*backoffBase-slack)
+		require.GreaterOrEqual(t, gotDelays[2], 4*backoffBase-slack)
+	})
+
 	t.Run("delay overrides backoff base", func(t *testing.T) {
 		t.Parallel()
 
