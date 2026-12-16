@@ -92,8 +92,7 @@ func (r *Requester) Do(ctx context.Context, request Request, lastResult *Result)
 			continue
 		}
 
-		retriesLeft := r.retries - result.attempt
-		if retriesLeft > 0 && isRetriableResponse(result.Response, result.Err) {
+		if r.RetriesLeft(result) > 0 && isRetriableResponse(result.Response, result.Err) {
 			result.CleanupIgnoreError()
 			lastResult = &result
 
@@ -104,6 +103,11 @@ func (r *Requester) Do(ctx context.Context, request Request, lastResult *Result)
 
 		return result
 	}
+}
+
+// RetriesLeft computes amount of retries left based on [Result] attempt
+func (r *Requester) RetriesLeft(result Result) int {
+	return r.retries - result.attempt
 }
 
 func (r *Requester) try(ctx context.Context, request *Request, lastResult *Result) Result {
