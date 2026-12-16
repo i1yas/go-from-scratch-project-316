@@ -1412,6 +1412,8 @@ func TestEngine_RetryAfterUnexpectedEOF(t *testing.T) {
 		<body>
 			<a href="/nested">Nested</a>
 			<a href="/broken">Broken</a>
+			<img src="/image.png">
+			<img src="/broken.png">
 		</body>
 	</html>
 	`)
@@ -1425,9 +1427,11 @@ func TestEngine_RetryAfterUnexpectedEOF(t *testing.T) {
 	`)
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
-		"/":       {Status: 200, Body: rootPageContent, ContentType: "text/html"},
-		"/nested": {Fn: failingHandler(1, nestedPageContent, "text/html")},
-		"/broken": {Fn: failingHandler(10, make([]byte, 100), "text/html")},
+		"/":           {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+		"/nested":     {Fn: failingHandler(1, nestedPageContent, "text/html")},
+		"/broken":     {Fn: failingHandler(10, make([]byte, 100), "text/html")},
+		"/image.png":  {Fn: failingHandler(1, make([]byte, 121), "image/png")},
+		"/broken.png": {Fn: failingHandler(10, make([]byte, 121), "image/png")},
 	}, nil)
 
 	retries := 3
@@ -1452,9 +1456,26 @@ func TestEngine_RetryAfterUnexpectedEOF(t *testing.T) {
 				Depth:      0,
 				HTTPStatus: 200,
 				Status:     "ok",
+				Assets: map[string]*Asset{
+					"http://test.com/image.png": {
+						URL:        testURL(t, "http://test.com/image.png"),
+						Type:       AssetTypeImage,
+						StatusCode: 200,
+						SizeBytes:  121,
+					},
+					"http://test.com/broken.png": {
+						URL:   testURL(t, "http://test.com/broken.png"),
+						Type:  AssetTypeImage,
+						Error: io.ErrUnexpectedEOF.Error(),
+					},
+				},
 				BrokenLinks: map[string]*BrokenLink{
 					"http://test.com/broken": {
 						URL:   testURL(t, "http://test.com/broken"),
+						Error: io.ErrUnexpectedEOF.Error(),
+					},
+					"http://test.com/broken.png": {
+						URL:   testURL(t, "http://test.com/broken.png"),
 						Error: io.ErrUnexpectedEOF.Error(),
 					},
 				},
@@ -1481,6 +1502,12 @@ func TestEngine_RetryAfterUnexpectedEOF(t *testing.T) {
 
 	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/broken"))
 	assert.Equal(t, 1+retries, server.CallsCountToRoute("GET", "/broken"))
+
+	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/image.png"))
+	assert.Equal(t, 2, server.CallsCountToRoute("GET", "/image.png"))
+
+	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/broken.png"))
+	assert.Equal(t, 1+retries, server.CallsCountToRoute("GET", "/broken.png"))
 }
 
 func TestEngineAnalyze_Assets(t *testing.T) {
