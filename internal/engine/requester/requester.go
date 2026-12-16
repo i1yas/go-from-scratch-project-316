@@ -79,12 +79,21 @@ func (r *Requester) PrepareRequest(
 // Do sends given [Request]
 func (r *Requester) Do(ctx context.Context, request Request) Result {
 	var lastResult *Result
+
 	for {
 		if ctx.Err() != nil {
 			return Result{Err: ctx.Err()}
 		}
 
 		result := r.try(ctx, &request, lastResult)
+
+		if result.Response != nil && request.shouldSwitchMethod(result.Response) {
+			result.CleanupIgnoreError()
+			request.switchMethod()
+
+			continue
+		}
+
 		if result.needRetry {
 			result.CleanupIgnoreError()
 			lastResult = &result
@@ -120,17 +129,6 @@ func (r *Requester) try(ctx context.Context, request *Request, lastResult *Resul
 			Response: resp,
 			Err:      err,
 			attempt:  attempt,
-		}
-	}
-
-	if resp != nil && request.shouldSwitchMethod(resp) {
-		request.switchMethod()
-
-		return Result{
-			Response:    resp,
-			needRetry:   true,
-			skipBackoff: true,
-			attempt:     attempt,
 		}
 	}
 
@@ -190,10 +188,6 @@ func (r *Requester) waitDelay(ctx context.Context, delay time.Duration) {
 }
 
 func (r *Requester) backoffAfter(result Result) time.Duration {
-	if result.skipBackoff {
-		return 0
-	}
-
 	return r.backoff(result.attempt + 1)
 }
 
@@ -246,11 +240,10 @@ func (req Request) switchMethod() {
 
 // Result contains result of request attempt
 type Result struct {
-	Response    *http.Response
-	Err         error
-	needRetry   bool
-	skipBackoff bool
-	attempt     int
+	Response  *http.Response
+	Err       error
+	needRetry bool
+	attempt   int
 }
 
 // Cleanup releases resources
