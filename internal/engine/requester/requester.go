@@ -77,35 +77,26 @@ func (r *Requester) PrepareRequest(
 }
 
 // Do sends given [Request]
-func (r *Requester) Do(ctx context.Context, request Request) (*http.Response, error) {
+func (r *Requester) Do(ctx context.Context, request Request) Result {
 	for {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return Result{Err: ctx.Err()}
 		}
 
-		result := r.attempt(ctx, &request)
+		result := r.try(ctx, &request)
 		if result.needRetry {
-			if err := closeBody(result.resp); err != nil {
-				return nil, err
-			}
+			result.CleanupIgnoreError()
 
 			r.waitDelay(ctx, result.retryBackoff)
 
 			continue
 		}
 
-		return result.resp, result.err
+		return result
 	}
 }
 
-type attemptResult struct {
-	needRetry    bool
-	retryBackoff time.Duration
-	resp         *http.Response
-	err          error
-}
-
-func (r *Requester) attempt(ctx context.Context, request *Request) attemptResult {
+func (r *Requester) try(ctx context.Context, request *Request) Result {
 	delay := r.scheduleRequest()
 	r.waitDelay(ctx, delay)
 
@@ -118,18 +109,18 @@ func (r *Requester) attempt(ctx context.Context, request *Request) attemptResult
 	wrapBody(resp, cancel)
 
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return attemptResult{
-			resp: resp,
-			err:  err,
+		return Result{
+			Response: resp,
+			Err:      err,
 		}
 	}
 
 	if resp != nil && request.shouldSwitchMethod(resp) {
 		request.switchMethod()
 
-		return attemptResult{
+		return Result{
+			Response:  resp,
 			needRetry: true,
-			resp:      resp,
 		}
 	}
 
@@ -138,16 +129,16 @@ func (r *Requester) attempt(ctx context.Context, request *Request) attemptResult
 	if retriesLeft > 0 && isRetriableResponse(resp, err) {
 		request.attempt++
 
-		return attemptResult{
+		return Result{
+			Response:     resp,
 			needRetry:    true,
 			retryBackoff: r.backoff(request.attempt),
-			resp:         resp,
 		}
 	}
 
-	return attemptResult{
-		resp: resp,
-		err:  err,
+	return Result{
+		Response: resp,
+		Err:      err,
 	}
 }
 
@@ -237,6 +228,28 @@ func (req Request) switchMethod() {
 	req.httpReq.Method = req.altMethod
 }
 
+// Result contains result of request attempt
+type Result struct {
+	Response     *http.Response
+	Err          error
+	needRetry    bool
+	retryBackoff time.Duration
+}
+
+// Cleanup releases resources
+func (res Result) Cleanup() error {
+	if res.Response == nil || res.Response.Body == nil {
+		return nil
+	}
+
+	return res.Response.Body.Close()
+}
+
+// CleanupIgnoreError calls [Result.Cleanup] and ignores error
+func (res Result) CleanupIgnoreError() {
+	res.Cleanup() // nolint: errcheck // ignoring error in this variant
+}
+
 func isRetriableResponse(resp *http.Response, reqErr error) bool {
 	if isRetriableError(reqErr) {
 		return true
@@ -261,14 +274,6 @@ func isRetriableError(err error) bool {
 		errors.Is(err, syscall.ECONNABORTED) ||
 		errors.Is(err, syscall.EPIPE) ||
 		errors.Is(err, io.ErrUnexpectedEOF)
-}
-
-func closeBody(resp *http.Response) error {
-	if resp != nil && resp.Body != nil {
-		return resp.Body.Close()
-	}
-
-	return nil
 }
 
 func contextWithOptionalTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {

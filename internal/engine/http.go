@@ -70,9 +70,3 @@ func lastRedirect(resp *http.Response) *http.Response {
 		}
 	}
 }
-
-func closeBody(resp *http.Response) {
-	if resp != nil {
-		resp.Body.Close() // nolint:errcheck
-	}
-}

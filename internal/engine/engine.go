@@ -327,22 +327,27 @@ func (e *Engine) analyzePage(ctx context.Context, l link) result {
 		parent:       l.parent,
 	}
 
-	resp, reqErr := e.loadURL(ctx, l.url, nil)
+	loadResult, err := e.loadURL(ctx, l.url, nil)
+	if err != nil {
+		return &unexpectedErrorResult{err: err}
+	}
 
-	defer closeBody(resp)
+	defer loadResult.CleanupIgnoreError()
 
-	if e.analyzePageRedirect(p, resp) {
+	if e.analyzePageRedirect(p, loadResult.Response) {
 		return p
 	}
 
-	if e.analyzePageError(p, resp, reqErr) {
+	if e.analyzePageError(p, loadResult) {
 		return p
 	}
 
-	p.status = statusText(resp.Status)
-	p.statusCode = resp.StatusCode
+	loadResp := loadResult.Response
 
-	return e.analyzePageContent(p, resp)
+	p.status = statusText(loadResp.Status)
+	p.statusCode = loadResp.StatusCode
+
+	return e.analyzePageContent(p, loadResp)
 }
 
 func (e *Engine) checkPage(ctx context.Context, l link) result {
@@ -353,15 +358,18 @@ func (e *Engine) checkPage(ctx context.Context, l link) result {
 		parent:       l.parent,
 	}
 
-	resp, reqErr := e.checkURL(ctx, l.url)
+	checkResult, err := e.checkURL(ctx, l.url)
+	if err != nil {
+		return &unexpectedErrorResult{err: err}
+	}
 
-	defer closeBody(resp)
+	defer checkResult.CleanupIgnoreError()
 
-	if e.analyzePageRedirect(p, resp) {
+	if e.analyzePageRedirect(p, checkResult.Response) {
 		return p
 	}
 
-	if e.analyzePageError(p, resp, reqErr) {
+	if e.analyzePageError(p, checkResult) {
 		return p
 	}
 
@@ -392,7 +400,7 @@ func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) resul
 	}
 
 	doc, err := goquery.NewDocumentFromReader(resp.Body)
-	if err != nil && e.analyzePageError(page, nil, err) {
+	if err != nil && e.analyzePageError(page, requester.Result{Err: err}) {
 		return page
 	}
 
@@ -424,14 +432,16 @@ func (e *Engine) analyzePageContent(page *pageResult, resp *http.Response) resul
 	return page
 }
 
-func (e *Engine) analyzePageError(page *pageResult, resp *http.Response, reqErr error) bool {
-	if reqErr != nil {
-		page.err = reqErr
+func (e *Engine) analyzePageError(page *pageResult, reqResult requester.Result) bool {
+	if reqResult.Err != nil {
+		page.err = reqResult.Err
 		page.status = "error"
 		page.statusCode = 0
 
 		return true
 	}
+
+	resp := reqResult.Response
 
 	if resp.StatusCode >= 400 {
 		page.err = nil
@@ -451,59 +461,60 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) result {
 		parent: l.parent,
 	}
 
-	var (
-		resp   *http.Response
-		reqErr error
-	)
+	checkResult, err := e.checkURL(ctx, l.url)
+	if err != nil {
+		return &unexpectedErrorResult{err: err}
+	}
 
-	defer func() {
-		if resp != nil {
-			resp.Body.Close() // nolint:errcheck
-		}
-	}()
+	defer checkResult.CleanupIgnoreError()
 
-	resp, reqErr = e.checkURL(ctx, l.url)
-
-	if e.analyzeAssetError(asset, resp, reqErr) {
+	if e.analyzeAssetError(asset, checkResult) {
 		return asset
 	}
 
-	sizeBytes, err := responseBodySize(resp)
+	sizeBytes, err := responseBodySize(checkResult.Response)
 	if err != nil {
 		asset.err = err
 		return asset
 	}
 
 	if sizeBytes > 0 {
-		asset.statusCode = resp.StatusCode
+		asset.statusCode = checkResult.Response.StatusCode
 		asset.sizeBytes = sizeBytes
 
 		return asset
 	}
 
-	resp, reqErr = e.loadURL(ctx, l.url, resp)
+	loadResult, err := e.loadURL(ctx, l.url, &checkResult)
+	if err != nil {
+		return &unexpectedErrorResult{err: err}
+	}
 
-	if e.analyzeAssetError(asset, resp, reqErr) {
+	defer loadResult.CleanupIgnoreError()
+
+	if e.analyzeAssetError(asset, loadResult) {
 		return asset
 	}
 
-	sizeBytes, err = responseBodySize(resp)
+	sizeBytes, err = responseBodySize(loadResult.Response)
 	if err != nil {
 		asset.err = err
 		return asset
 	}
 
-	asset.statusCode = resp.StatusCode
+	asset.statusCode = loadResult.Response.StatusCode
 	asset.sizeBytes = sizeBytes
 
 	return asset
 }
 
-func (e *Engine) analyzeAssetError(asset *assetResult, resp *http.Response, reqErr error) bool {
-	if reqErr != nil {
-		asset.err = reqErr
+func (e *Engine) analyzeAssetError(asset *assetResult, reqResult requester.Result) bool {
+	if reqResult.Err != nil {
+		asset.err = reqResult.Err
 		return true
 	}
+
+	resp := reqResult.Response
 
 	if resp.StatusCode >= 400 {
 		asset.statusCode = resp.StatusCode
@@ -552,28 +563,33 @@ func (e *Engine) generateReport() Report {
 	}
 }
 
-func (e *Engine) checkURL(ctx context.Context, u *url.URL) (*http.Response, error) {
+func (e *Engine) checkURL(ctx context.Context, u *url.URL) (requester.Result, error) {
 	req, err := e.reqstr.PrepareRequest("HEAD", "GET", u)
 	if err != nil {
-		return nil, err
+		return requester.Result{}, err
 	}
 
-	return e.reqstr.Do(ctx, req)
+	return e.reqstr.Do(ctx, req), nil
 }
 
-func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResp *http.Response) (*http.Response, error) {
+func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResult *requester.Result) (requester.Result, error) {
+	var checkResp *http.Response
+	if checkResult != nil {
+		checkResp = checkResult.Response
+	}
+
 	shouldReuseCheckResp := checkResp != nil && checkResp.Request != nil && checkResp.Request.Method == "GET"
 
 	if shouldReuseCheckResp {
-		return checkResp, nil
+		return *checkResult, nil
 	}
 
 	req, err := e.reqstr.PrepareRequest("GET", "", u)
 	if err != nil {
-		return nil, err
+		return requester.Result{}, err
 	}
 
-	return e.reqstr.Do(ctx, req)
+	return e.reqstr.Do(ctx, req), nil
 }
 
 func (e *Engine) externalRedirect(resp *http.Response) *http.Response {
