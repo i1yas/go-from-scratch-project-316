@@ -2691,10 +2691,10 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 func TestEngineAnalyze_RedirectRespectsDelay(t *testing.T) {
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/": {Fn: func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, "http://test.com/1", 302)
+			http.Redirect(w, r, "http://test.com/1", http.StatusFound)
 		}},
 		"/1": {Fn: func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, "http://test.com/2", 302)
+			http.Redirect(w, r, "http://test.com/2", http.StatusFound)
 		}},
 		"/2": {Status: 200},
 	}, nil)
