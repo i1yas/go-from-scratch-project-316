@@ -89,7 +89,7 @@ func (r *Requester) Do(ctx context.Context, request Request) Result {
 			result.CleanupIgnoreError()
 			lastResult = &result
 
-			r.waitDelay(ctx, result.retryBackoff)
+			r.waitDelay(ctx, r.backoffAfter(result))
 
 			continue
 		}
@@ -127,9 +127,10 @@ func (r *Requester) try(ctx context.Context, request *Request, lastResult *Resul
 		request.switchMethod()
 
 		return Result{
-			Response:  resp,
-			needRetry: true,
-			attempt:   attempt,
+			Response:    resp,
+			needRetry:   true,
+			skipBackoff: true,
+			attempt:     attempt,
 		}
 	}
 
@@ -137,10 +138,9 @@ func (r *Requester) try(ctx context.Context, request *Request, lastResult *Resul
 
 	if retriesLeft > 0 && isRetriableResponse(resp, err) {
 		return Result{
-			Response:     resp,
-			needRetry:    true,
-			retryBackoff: r.backoff(attempt + 1),
-			attempt:      attempt,
+			Response:  resp,
+			needRetry: true,
+			attempt:   attempt,
 		}
 	}
 
@@ -187,6 +187,14 @@ func (r *Requester) waitDelay(ctx context.Context, delay time.Duration) {
 	case <-ctx.Done():
 		return
 	}
+}
+
+func (r *Requester) backoffAfter(result Result) time.Duration {
+	if result.skipBackoff {
+		return 0
+	}
+
+	return r.backoff(result.attempt + 1)
 }
 
 func (r *Requester) backoff(attempt int) time.Duration {
@@ -238,11 +246,11 @@ func (req Request) switchMethod() {
 
 // Result contains result of request attempt
 type Result struct {
-	Response     *http.Response
-	Err          error
-	needRetry    bool
-	retryBackoff time.Duration
-	attempt      int
+	Response    *http.Response
+	Err         error
+	needRetry   bool
+	skipBackoff bool
+	attempt     int
 }
 
 // Cleanup releases resources
