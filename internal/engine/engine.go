@@ -307,7 +307,7 @@ func (e *Engine) analyzeLink(ctx context.Context, l link) result {
 			return e.checkPage(ctx, l)
 		}
 
-		return e.analyzePage(ctx, l)
+		return e.analyzePage(ctx, l, nil)
 	case assetLink:
 		return e.analyzeAsset(ctx, l)
 	default:
@@ -317,7 +317,7 @@ func (e *Engine) analyzeLink(ctx context.Context, l link) result {
 	}
 }
 
-func (e *Engine) analyzePage(ctx context.Context, l link) result {
+func (e *Engine) analyzePage(ctx context.Context, l link, lastResult *requester.Result) result {
 	p := &pageResult{
 		url:          l.url,
 		depth:        l.depth,
@@ -327,7 +327,7 @@ func (e *Engine) analyzePage(ctx context.Context, l link) result {
 		parent:       l.parent,
 	}
 
-	loadResult, err := e.loadURL(ctx, l.url, nil)
+	loadResult, err := e.loadURL(ctx, l.url, nil, lastResult)
 	if err != nil {
 		return &unexpectedErrorResult{err: err}
 	}
@@ -358,7 +358,7 @@ func (e *Engine) checkPage(ctx context.Context, l link) result {
 		parent:       l.parent,
 	}
 
-	checkResult, err := e.checkURL(ctx, l.url)
+	checkResult, err := e.checkURL(ctx, l.url, nil)
 	if err != nil {
 		return &unexpectedErrorResult{err: err}
 	}
@@ -461,7 +461,7 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) result {
 		parent: l.parent,
 	}
 
-	checkResult, err := e.checkURL(ctx, l.url)
+	checkResult, err := e.checkURL(ctx, l.url, nil)
 	if err != nil {
 		return &unexpectedErrorResult{err: err}
 	}
@@ -485,7 +485,7 @@ func (e *Engine) analyzeAsset(ctx context.Context, l link) result {
 		return asset
 	}
 
-	loadResult, err := e.loadURL(ctx, l.url, &checkResult)
+	loadResult, err := e.loadURL(ctx, l.url, &checkResult, nil)
 	if err != nil {
 		return &unexpectedErrorResult{err: err}
 	}
@@ -563,16 +563,16 @@ func (e *Engine) generateReport() Report {
 	}
 }
 
-func (e *Engine) checkURL(ctx context.Context, u *url.URL) (requester.Result, error) {
+func (e *Engine) checkURL(ctx context.Context, u *url.URL, lastResult *requester.Result) (requester.Result, error) {
 	req, err := e.reqstr.PrepareRequest("HEAD", "GET", u)
 	if err != nil {
 		return requester.Result{}, err
 	}
 
-	return e.reqstr.Do(ctx, req), nil
+	return e.reqstr.Do(ctx, req, lastResult), nil
 }
 
-func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResult *requester.Result) (requester.Result, error) {
+func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResult *requester.Result, lastResult *requester.Result) (requester.Result, error) {
 	var checkResp *http.Response
 	if checkResult != nil {
 		checkResp = checkResult.Response
@@ -589,7 +589,7 @@ func (e *Engine) loadURL(ctx context.Context, u *url.URL, checkResult *requester
 		return requester.Result{}, err
 	}
 
-	return e.reqstr.Do(ctx, req), nil
+	return e.reqstr.Do(ctx, req, lastResult), nil
 }
 
 func (e *Engine) externalRedirect(resp *http.Response) *http.Response {

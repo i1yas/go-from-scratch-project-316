@@ -77,9 +77,7 @@ func (r *Requester) PrepareRequest(
 }
 
 // Do sends given [Request]
-func (r *Requester) Do(ctx context.Context, request Request) Result {
-	var lastResult *Result
-
+func (r *Requester) Do(ctx context.Context, request Request, lastResult *Result) Result {
 	for {
 		if ctx.Err() != nil {
 			return Result{Err: ctx.Err()}
