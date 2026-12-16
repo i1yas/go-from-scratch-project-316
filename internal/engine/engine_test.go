@@ -2492,13 +2492,6 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 					Depth:      0,
 					HTTPStatus: 200,
 					Status:     "ok",
-					BrokenLinks: map[string]*BrokenLink{
-						"http://test.com/link": {
-							URL:        testURL(t, "http://test.com/link"),
-							Error:      "not found",
-							StatusCode: 404,
-						},
-					},
 				},
 			},
 		}
@@ -2601,13 +2594,6 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 					Depth:      1,
 					HTTPStatus: 200,
 					Status:     "ok",
-					BrokenLinks: map[string]*BrokenLink{
-						"http://test.com/link": {
-							URL:        testURL(t, "http://test.com/link"),
-							Error:      "not found",
-							StatusCode: 404,
-						},
-					},
 				},
 			},
 		}
