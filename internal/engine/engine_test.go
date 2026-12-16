@@ -2490,8 +2490,15 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 				{
 					URL:        testURL(t, "http://test.com"),
 					Depth:      0,
-					HTTPStatus: 302,
-					Status:     "found",
+					HTTPStatus: 200,
+					Status:     "ok",
+					BrokenLinks: map[string]*BrokenLink{
+						"http://test.com/link": {
+							URL:        testURL(t, "http://test.com/link"),
+							Error:      "not found",
+							StatusCode: 404,
+						},
+					},
 				},
 			},
 		}
@@ -2525,8 +2532,8 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 				{
 					URL:        testURL(t, "http://test.com"),
 					Depth:      0,
-					HTTPStatus: 302,
-					Status:     "found",
+					HTTPStatus: 500,
+					Status:     "internal server error",
 				},
 			},
 		}
@@ -2553,9 +2560,9 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 				http.Redirect(w, r, "http://external.com/broken-net-err", http.StatusFound)
 			}},
 		}, map[string]tu.TestServerRoute{
-			"/page":        {Status: 200, Body: externalPageContent, ContentType: "text/html"},
-			"/out-broken":  {Status: 500},
-			"/out-net-err": {Fn: tu.HijackAndCloseHandler()},
+			"/page":           {Status: 200, Body: externalPageContent, ContentType: "text/html"},
+			"/broken":         {Status: 500},
+			"/broken-net-err": {Fn: tu.HijackAndCloseHandler()},
 		})
 
 		e, err := New(Options{
@@ -2577,24 +2584,30 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 					Depth:      0,
 					HTTPStatus: 200,
 					Status:     "ok",
+					BrokenLinks: map[string]*BrokenLink{
+						"http://test.com/out-broken": {
+							URL:        testURL(t, "http://test.com/out-broken"),
+							Error:      "internal server error",
+							StatusCode: 500,
+						},
+						"http://test.com/out-net-err": {
+							URL:   testURL(t, "http://test.com/out-net-err"),
+							Error: io.EOF.Error(),
+						},
+					},
 				},
 				{
 					URL:        testURL(t, "http://test.com/out"),
 					Depth:      1,
-					HTTPStatus: 302,
-					Status:     "found",
-				},
-				{
-					URL:        testURL(t, "http://test.com/out-broken"),
-					Depth:      1,
-					HTTPStatus: 302,
-					Status:     "found",
-				},
-				{
-					URL:        testURL(t, "http://test.com/out-net-err"),
-					Depth:      1,
-					HTTPStatus: 302,
-					Status:     "found",
+					HTTPStatus: 200,
+					Status:     "ok",
+					BrokenLinks: map[string]*BrokenLink{
+						"http://test.com/link": {
+							URL:        testURL(t, "http://test.com/link"),
+							Error:      "not found",
+							StatusCode: 404,
+						},
+					},
 				},
 			},
 		}
