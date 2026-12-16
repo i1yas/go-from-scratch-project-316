@@ -397,6 +397,9 @@ func (e *Engine) analyzePageContent(
 	resp := reqResult.Response
 
 	finalURL := reqResult.Response.Request.URL
+	if e.isExternalURL(finalURL) {
+		return page
+	}
 
 	docType, isDocument := documentTypeFromContentType(resp.Header.Get("Content-Type"))
 
