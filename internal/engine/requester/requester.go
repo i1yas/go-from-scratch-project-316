@@ -94,7 +94,8 @@ func (r *Requester) Do(ctx context.Context, request Request) Result {
 			continue
 		}
 
-		if result.needRetry {
+		retriesLeft := r.retries - result.attempt
+		if retriesLeft > 0 && isRetriableResponse(result.Response, result.Err) {
 			result.CleanupIgnoreError()
 			lastResult = &result
 
@@ -129,16 +130,6 @@ func (r *Requester) try(ctx context.Context, request *Request, lastResult *Resul
 			Response: resp,
 			Err:      err,
 			attempt:  attempt,
-		}
-	}
-
-	retriesLeft := r.retries - attempt
-
-	if retriesLeft > 0 && isRetriableResponse(resp, err) {
-		return Result{
-			Response:  resp,
-			needRetry: true,
-			attempt:   attempt,
 		}
 	}
 
@@ -240,10 +231,9 @@ func (req Request) switchMethod() {
 
 // Result contains result of request attempt
 type Result struct {
-	Response  *http.Response
-	Err       error
-	needRetry bool
-	attempt   int
+	Response *http.Response
+	Err      error
+	attempt  int
 }
 
 // Cleanup releases resources
