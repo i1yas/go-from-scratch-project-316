@@ -1,6 +1,9 @@
 package formatter
 
 import (
+	"encoding/json"
+	"fmt"
+	"math/rand"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -12,7 +15,7 @@ import (
 	"code/internal/engine"
 )
 
-func TestFormatReport(t *testing.T) {
+func TestFormat_Report(t *testing.T) {
 	cases := []struct {
 		name  string
 		input engine.Report
@@ -127,6 +130,67 @@ func TestFormatReport(t *testing.T) {
 
 			require.JSONEq(t, string(tc.want), string(got))
 		})
+	}
+}
+
+func TestFormat_PagesOrder(t *testing.T) {
+	inputPages := []engine.PageReport{}
+
+	pagesCount := 11
+
+	for i := range pagesCount {
+		d := (i + 1) / 2
+		inputPages = append(inputPages, engine.PageReport{
+			Depth:      d,
+			URL:        testURL(t, fmt.Sprintf("http://test.com/%d", 100-i)),
+			HTTPStatus: 200,
+			Status:     "ok",
+		})
+	}
+
+	rand.Shuffle(pagesCount, func(i, j int) {
+		inputPages[i], inputPages[j] = inputPages[j], inputPages[i]
+	})
+
+	inputReport := engine.Report{
+		RootURL: testURL(t, "http://test.com/100"),
+		Depth:   20,
+		Pages:   inputPages,
+	}
+
+	gotRaw, err := Format(inputReport, false)
+	require.NoError(t, err)
+
+	var got Report
+
+	err = json.Unmarshal(gotRaw, &got)
+
+	require.NoError(t, err)
+
+	require.Equal(t, pagesCount, len(got.Pages))
+
+	wantOrder := []struct {
+		depth int
+		id    int
+	}{
+		{depth: 0, id: 100},
+		{depth: 1, id: 98},
+		{depth: 1, id: 99},
+		{depth: 2, id: 96},
+		{depth: 2, id: 97},
+		{depth: 3, id: 94},
+		{depth: 3, id: 95},
+		{depth: 4, id: 92},
+		{depth: 4, id: 93},
+		{depth: 5, id: 90},
+		{depth: 5, id: 91},
+	}
+
+	for i, wantItem := range wantOrder {
+		url := fmt.Sprintf("http://test.com/%d", wantItem.id)
+
+		require.Equal(t, url, got.Pages[i].URL)
+		require.Equal(t, wantItem.depth, got.Pages[i].Depth)
 	}
 }
 
