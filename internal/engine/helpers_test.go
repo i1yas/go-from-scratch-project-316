@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -208,4 +209,20 @@ func triggerUnexpectedEOF(w http.ResponseWriter) {
 
 		return
 	}
+}
+
+// newBlocker returns receive-only channel with unblock function that closes channel
+// unblock function can be called multiple times
+func newBlocker() (<-chan struct{}, func()) {
+	block := make(chan struct{})
+
+	var once sync.Once
+
+	unblock := func() {
+		once.Do(func() {
+			close(block)
+		})
+	}
+
+	return block, unblock
 }
