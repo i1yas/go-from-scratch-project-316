@@ -467,6 +467,113 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 	}
 }
 
+func TestEngineAnalyze_SameLinkAsPageAndAsset(t *testing.T) {
+	rootPageContent := []byte(`
+	<html>
+	<body>
+		<a href="/link">Link</a>
+		<img src="/link">
+		
+		<a href="/broken">Broken</a>
+		<img src="/broken">
+	</body>
+	</html>
+	`)
+
+	nestedPageContent := []byte(`
+	<html>
+	<head>
+		<title>Empty page</title>
+	</head>
+	</html>
+	`)
+
+	nestedPageSize := len(nestedPageContent)
+
+	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+		"/": {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+		"/link": {Fn: func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/html")
+
+			if r.Method == "HEAD" {
+				// NOTE: force switch to GET when checking asset
+				w.WriteHeader(200)
+				return
+			}
+
+			_, err := w.Write(nestedPageContent)
+			if err != nil {
+				log.Printf("failed to write: %v\n", err)
+			}
+		}},
+		"/broken": {Status: 500},
+	}, nil)
+
+	e, err := New(Options{
+		URL:        "http://test.com",
+		Depth:      1,
+		HTTPClient: server.Client,
+	})
+	require.NoError(t, err)
+
+	got, err := e.Analyze(t.Context())
+	require.NoError(t, err)
+
+	want := Report{
+		RootURL: testURL(t, "http://test.com"),
+		Depth:   1,
+		Pages: []PageReport{
+			{
+				URL:        testURL(t, "http://test.com"),
+				Depth:      0,
+				HTTPStatus: 200,
+				Status:     "ok",
+				Assets: map[string]*Asset{
+					"http://test.com/link": {
+						URL:        testURL(t, "http://test.com/link"),
+						Type:       AssetTypeImage,
+						StatusCode: 200,
+						SizeBytes:  int64(nestedPageSize),
+					},
+					"http://test.com/broken": {
+						URL:        testURL(t, "http://test.com/broken"),
+						Type:       AssetTypeImage,
+						StatusCode: 500,
+						Error:      "internal server error",
+					},
+				},
+				BrokenLinks: map[string]*BrokenLink{
+					"http://test.com/broken": {
+						URL:        testURL(t, "http://test.com/broken"),
+						StatusCode: 500,
+						Error:      "internal server error",
+					},
+				},
+			},
+			{
+				URL:        testURL(t, "http://test.com/link"),
+				Depth:      1,
+				HTTPStatus: 200,
+				Status:     "ok",
+				SEO: PageSEO{
+					HasTitle: true,
+					Title:    "Empty page",
+				},
+			},
+		},
+	}
+
+	requireReportMatches(t, want, got)
+
+	server.Close(t, time.Second*3)
+
+	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/link"))
+	assert.Equal(t, 2, server.CallsCountToRoute("GET", "/link"))
+
+	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/broken"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/broken"))
+}
+
 func TestEngineAnalyze_PagesFetchedOnce(t *testing.T) {
 	pageContent := loadFixture(t, "well-formed-page.html")
 	host := "test.com"
