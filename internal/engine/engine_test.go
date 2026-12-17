@@ -1890,7 +1890,7 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 	assert.Equal(t, 0, server.CallsCountToRoute("GET", "/image-2.png"))
 
 	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/image-3.png"))
-	assert.Equal(t, 0, server.CallsCountToRoute("GET", "/image-3.png"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/image-3.png"))
 
 	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "external-service.io/analytics.js"))
 	assert.Equal(t, 0, server.CallsCountToRoute("GET", "external-service.io/analytics.js"))

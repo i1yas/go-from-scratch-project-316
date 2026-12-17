@@ -245,6 +245,7 @@ var switchMethodOnStatusMapper = map[int]struct{}{
 	400: {},
 	401: {},
 	403: {},
+	404: {},
 	405: {},
 	501: {},
 }
