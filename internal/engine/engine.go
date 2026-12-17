@@ -33,7 +33,9 @@ type Engine struct {
 	brokenLinks         map[string]*BrokenLink
 	assetToLinksMapper  map[string][]link
 	pageToParentsMapper map[string][]*pageResult
-	visitedLinks        map[string]bool
+
+	visitedPages  map[string]bool
+	visitedAssets map[string]bool
 }
 
 // New constructs new crawler engine
@@ -77,7 +79,8 @@ func New(opts Options) (*Engine, error) {
 		brokenLinks:         map[string]*BrokenLink{},
 		assetToLinksMapper:  map[string][]link{},
 		pageToParentsMapper: map[string][]*pageResult{},
-		visitedLinks:        map[string]bool{},
+		visitedPages:        map[string]bool{},
+		visitedAssets:       map[string]bool{},
 	}, nil
 }
 
@@ -102,7 +105,7 @@ func (e *Engine) analyzeLinks(ctx context.Context) error {
 		},
 	}
 
-	e.visitedLinks[e.rootURL.String()] = true
+	e.visitedPages[e.rootURL.String()] = true
 
 	for len(links) > 0 {
 		results := e.processLinksBatch(ctx, links)
@@ -171,7 +174,7 @@ func (e *Engine) processResults(results []result) ([]link, error) {
 			nextLinks = append(nextLinks, e.processPageResult(v)...)
 		case *assetResult:
 			e.assets[v.key()] = v
-			e.visitedLinks[v.key()] = true
+			e.visitedAssets[v.key()] = true
 
 			if v.err != nil || v.statusCode >= 400 {
 				e.brokenLinks[v.key()] = &BrokenLink{
@@ -191,7 +194,7 @@ func (e *Engine) processResults(results []result) ([]link, error) {
 func (e *Engine) processPageResult(page *pageResult) []link {
 	var nextLinks []link
 
-	e.visitedLinks[page.key()] = true
+	e.visitedPages[page.key()] = true
 
 	if page.hasError() && page.depth > 0 {
 		e.brokenLinks[page.key()] = &BrokenLink{
@@ -212,15 +215,21 @@ func (e *Engine) processPageResult(page *pageResult) []link {
 			switch l.typ {
 			case assetLink:
 				e.assetToLinksMapper[linkURL] = append(e.assetToLinksMapper[linkURL], l)
+
+				if e.visitedAssets[linkURL] {
+					continue
+				}
+
+				e.visitedAssets[linkURL] = true
 			case pageLink:
 				e.pageToParentsMapper[linkURL] = append(e.pageToParentsMapper[linkURL], page)
-			}
 
-			if e.visitedLinks[linkURL] {
-				continue
-			}
+				if e.visitedPages[linkURL] {
+					continue
+				}
 
-			e.visitedLinks[linkURL] = true
+				e.visitedPages[linkURL] = true
+			}
 
 			nextLinks = append(nextLinks, l)
 		}
