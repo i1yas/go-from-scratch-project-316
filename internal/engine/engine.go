@@ -141,12 +141,12 @@ func (e *Engine) processLinksBatch(ctx context.Context, links []link) []result {
 
 	jobsCount := 0
 
-	for _, l := range links {
+	for _, ln := range links {
 		if ctx.Err() != nil {
 			break
 		}
 
-		jobs <- l
+		jobs <- ln
 
 		jobsCount++
 	}
@@ -212,12 +212,12 @@ func (e *Engine) processPageResult(page *pageResult) []link {
 
 	e.pages = append(e.pages, *page)
 
-	for _, l := range page.links {
-		linkURL := l.url.String()
+	for _, ln := range page.links {
+		linkURL := ln.url.String()
 
-		switch l.typ {
+		switch ln.typ {
 		case assetLink:
-			e.assetToLinksMapper[linkURL] = append(e.assetToLinksMapper[linkURL], l)
+			e.assetToLinksMapper[linkURL] = append(e.assetToLinksMapper[linkURL], ln)
 
 			if e.visitedAssets[linkURL] {
 				continue
@@ -234,7 +234,7 @@ func (e *Engine) processPageResult(page *pageResult) []link {
 			e.visitedPages[linkURL] = true
 		}
 
-		nextLinks = append(nextLinks, l)
+		nextLinks = append(nextLinks, ln)
 	}
 
 	return nextLinks
@@ -310,69 +310,69 @@ func (e *Engine) worker(ctx context.Context, params workerParams) {
 	}
 }
 
-func (e *Engine) analyzeLink(ctx context.Context, l link) result {
-	switch l.typ {
+func (e *Engine) analyzeLink(ctx context.Context, ln link) result {
+	switch ln.typ {
 	case pageLink:
-		if e.isExternalURL(l.url) {
-			return e.checkPage(ctx, l)
+		if e.isExternalURL(ln.url) {
+			return e.checkPage(ctx, ln)
 		}
 
-		return e.analyzePage(ctx, l, nil)
+		return e.analyzePage(ctx, ln, nil)
 	case assetLink:
-		return e.analyzeAsset(ctx, l)
+		return e.analyzeAsset(ctx, ln)
 	default:
 		return &unexpectedErrorResult{
-			err: fmt.Errorf("unsupported link type '%s'", l.typ),
+			err: fmt.Errorf("unsupported link type '%s'", ln.typ),
 		}
 	}
 }
 
-func (e *Engine) analyzePage(ctx context.Context, l link, lastResult *requester.Result) result {
-	p := &pageResult{
-		url:          l.url,
-		depth:        l.depth,
+func (e *Engine) analyzePage(ctx context.Context, ln link, lastResult *requester.Result) result {
+	page := &pageResult{
+		url:          ln.url,
+		depth:        ln.depth,
 		discoveredAt: e.clock(),
 		assets:       map[string]*assetResult{},
 		brokenLinks:  map[string]*BrokenLink{},
-		parent:       l.parent,
+		parent:       ln.parent,
 	}
 
-	loadResult, err := e.loadURL(ctx, l.url, lastResult)
+	loadResult, err := e.loadURL(ctx, ln.url, lastResult)
 	if err != nil {
 		return &unexpectedErrorResult{err: err}
 	}
 
 	defer loadResult.CleanupIgnoreError()
 
-	if e.analyzePageError(p, loadResult) {
-		return p
+	if e.analyzePageError(page, loadResult) {
+		return page
 	}
 
 	loadResp := loadResult.Response
 
-	p.status = statusText(loadResp.Status)
-	p.statusCode = loadResp.StatusCode
+	page.status = statusText(loadResp.Status)
+	page.statusCode = loadResp.StatusCode
 
-	return e.analyzePageContent(ctx, l, p, loadResult)
+	return e.analyzePageContent(ctx, ln, page, loadResult)
 }
 
-func (e *Engine) checkPage(ctx context.Context, l link) result {
-	p := &pageResult{
-		url:          l.url,
-		depth:        l.depth,
+func (e *Engine) checkPage(ctx context.Context, ln link) result {
+	page := &pageResult{
+		url:          ln.url,
+		depth:        ln.depth,
 		discoveredAt: e.clock(),
-		parent:       l.parent,
+		parent:       ln.parent,
 	}
 
-	checkResult, err := e.checkURL(ctx, l.url, nil)
+	checkResult, err := e.checkURL(ctx, ln.url, nil)
 	if err != nil {
 		return &unexpectedErrorResult{err: err}
 	}
 
 	defer checkResult.CleanupIgnoreError()
 
-	if e.analyzePageError(p, checkResult) {
-		return p
+	if e.analyzePageError(page, checkResult) {
+		return page
 	}
 
 	return &omittedResult{}
@@ -380,7 +380,7 @@ func (e *Engine) checkPage(ctx context.Context, l link) result {
 
 func (e *Engine) analyzePageContent(
 	ctx context.Context,
-	l link,
+	ln link,
 	page *pageResult,
 	reqResult requester.Result,
 ) result {
@@ -404,7 +404,7 @@ func (e *Engine) analyzePageContent(
 	doc, err := goquery.NewDocumentFromReader(resp.Body)
 	if err != nil {
 		if e.reqstr.RetriesLeft(reqResult) > 0 {
-			return e.analyzePage(ctx, l, &reqResult)
+			return e.analyzePage(ctx, ln, &reqResult)
 		}
 
 		if e.analyzePageError(page, requester.Result{Err: err}) {
@@ -462,30 +462,30 @@ func (e *Engine) analyzePageError(page *pageResult, reqResult requester.Result) 
 	return false
 }
 
-func (e *Engine) analyzeAsset(ctx context.Context, l link) result {
-	checkResult, done := e.analyzeAssetSize(ctx, l, e.checkURL, nil)
+func (e *Engine) analyzeAsset(ctx context.Context, ln link) result {
+	checkResult, done := e.analyzeAssetSize(ctx, ln, e.checkURL, nil)
 	if done {
 		return checkResult
 	}
 
-	loadResult, _ := e.analyzeAssetSize(ctx, l, e.loadURL, nil)
+	loadResult, _ := e.analyzeAssetSize(ctx, ln, e.loadURL, nil)
 
 	return loadResult
 }
 
 func (e *Engine) analyzeAssetSize(
 	ctx context.Context,
-	l link,
+	ln link,
 	fetch func(context.Context, *url.URL, *requester.Result) (requester.Result, error),
 	lastReqResult *requester.Result,
 ) (result, bool) {
 	asset := &assetResult{
-		url:    l.url,
-		typ:    assetTypeFromLink(l),
-		parent: l.parent,
+		url:    ln.url,
+		typ:    assetTypeFromLink(ln),
+		parent: ln.parent,
 	}
 
-	reqResult, err := fetch(ctx, l.url, lastReqResult)
+	reqResult, err := fetch(ctx, ln.url, lastReqResult)
 	if err != nil {
 		return &unexpectedErrorResult{err: err}, true
 	}
@@ -501,7 +501,7 @@ func (e *Engine) analyzeAssetSize(
 		if e.reqstr.RetriesLeft(reqResult) > 0 {
 			reqResult.CleanupIgnoreError()
 
-			return e.analyzeAssetSize(ctx, l, e.loadURL, &reqResult)
+			return e.analyzeAssetSize(ctx, ln, e.loadURL, &reqResult)
 		}
 
 		asset.err = err
