@@ -21,10 +21,11 @@ var (
 
 // Engine is crawler engine
 type Engine struct {
-	rootURL     *url.URL
-	depth       int
-	pages       []pageResult
-	concurrency int
+	rootURL         *url.URL
+	originalRootURL *url.URL
+	depth           int
+	pages           []pageResult
+	concurrency     int
 
 	reqstr *requester.Requester
 	clock  func() time.Time
@@ -52,7 +53,7 @@ func New(opts Options) (*Engine, error) {
 		return nil, err
 	}
 
-	rootURL, err := weburl.Parse(opts.URL)
+	rootURL, originalRootURL, err := parseRootURL(opts.URL)
 	if err != nil {
 		return nil, fmt.Errorf("%w '%s': %w", ErrInvalidRootURL, opts.URL, err)
 	}
@@ -68,12 +69,13 @@ func New(opts Options) (*Engine, error) {
 	})
 
 	return &Engine{
-		rootURL:     rootURL,
-		depth:       opts.Depth,
-		concurrency: opts.Concurrency,
-		pages:       []pageResult{},
-		reqstr:      reqstr,
-		clock:       opts.Clock,
+		rootURL:         rootURL,
+		originalRootURL: originalRootURL,
+		depth:           opts.Depth,
+		concurrency:     opts.Concurrency,
+		pages:           []pageResult{},
+		reqstr:          reqstr,
+		clock:           opts.Clock,
 
 		assets:              map[string]*assetResult{},
 		brokenLinks:         map[string]*BrokenLink{},
@@ -82,6 +84,20 @@ func New(opts Options) (*Engine, error) {
 		visitedPages:        map[string]bool{},
 		visitedAssets:       map[string]bool{},
 	}, nil
+}
+
+func parseRootURL(rawURL string) (*url.URL, *url.URL, error) {
+	originalRootURL, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	rootURL, err := weburl.FromURL(originalRootURL)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return rootURL, originalRootURL, nil
 }
 
 // Analyze crawls website
@@ -99,9 +115,10 @@ func (e *Engine) Analyze(ctx context.Context) (Report, error) {
 func (e *Engine) analyzeLinks(ctx context.Context) error {
 	links := []link{
 		{
-			url:   e.rootURL,
-			typ:   pageLink,
-			depth: 0,
+			url:         e.rootURL,
+			originalURL: e.originalRootURL,
+			typ:         pageLink,
+			depth:       0,
 		},
 	}
 
@@ -337,7 +354,7 @@ func (e *Engine) analyzePage(ctx context.Context, ln link, lastResult *requester
 		parent:       ln.parent,
 	}
 
-	loadResult, err := e.loadURL(ctx, ln.url, lastResult)
+	loadResult, err := e.loadURL(ctx, ln.originalURL, lastResult)
 	if err != nil {
 		return &unexpectedErrorResult{err: err}
 	}
@@ -364,7 +381,7 @@ func (e *Engine) checkPage(ctx context.Context, ln link) result {
 		parent:       ln.parent,
 	}
 
-	checkResult, err := e.checkURL(ctx, ln.url, nil)
+	checkResult, err := e.checkURL(ctx, ln.originalURL, nil)
 	if err != nil {
 		return &unexpectedErrorResult{err: err}
 	}
@@ -429,11 +446,12 @@ func (e *Engine) analyzePageContent(
 		}
 
 		page.links = append(page.links, link{
-			url:    docURL,
-			typ:    linkSourceToLinkType(docLink.Source),
-			source: &docLink.Source,
-			depth:  page.depth + 1,
-			parent: page,
+			url:         docURL,
+			originalURL: docLink.URL,
+			typ:         linkSourceToLinkType(docLink.Source),
+			source:      &docLink.Source,
+			depth:       page.depth + 1,
+			parent:      page,
 		})
 	}
 
@@ -485,7 +503,7 @@ func (e *Engine) analyzeAssetSize(
 		parent: ln.parent,
 	}
 
-	reqResult, err := fetch(ctx, ln.url, lastReqResult)
+	reqResult, err := fetch(ctx, ln.originalURL, lastReqResult)
 	if err != nil {
 		return &unexpectedErrorResult{err: err}, true
 	}

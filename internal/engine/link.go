@@ -14,11 +14,12 @@ const (
 )
 
 type link struct {
-	url    *url.URL
-	typ    linkType
-	source *htmlparser.LinkSource
-	depth  int
-	parent *pageResult
+	url         *url.URL
+	originalURL *url.URL
+	typ         linkType
+	source      *htmlparser.LinkSource
+	depth       int
+	parent      *pageResult
 }
 
 func linkSourceToLinkType(source htmlparser.LinkSource) linkType {
