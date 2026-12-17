@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 
@@ -419,7 +420,7 @@ func setupTestServer(t *testing.T) string {
 
 					if route.body != nil {
 						_, err := w.Write(route.body)
-						require.NoError(t, err)
+						assert.NoError(t, err)
 					}
 
 					return
@@ -432,12 +433,12 @@ func setupTestServer(t *testing.T) string {
 
 	go func() {
 		err := server.Serve(listener)
-		require.ErrorIs(t, err, http.ErrServerClosed)
+		assert.ErrorIs(t, err, http.ErrServerClosed)
 	}()
 
 	t.Cleanup(func() {
 		err := server.Close()
-		require.NoError(t, err)
+		assert.NoError(t, err)
 	})
 
 	return listener.Addr().String()

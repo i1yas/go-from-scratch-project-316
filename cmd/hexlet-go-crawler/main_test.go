@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -83,7 +84,7 @@ func TestSmoke_TerminateAfterLinksCollected(t *testing.T) {
 			w.WriteHeader(200)
 
 			_, err := w.Write(rootPageContent)
-			require.NoError(t, err)
+			assert.NoError(t, err)
 		case "/blocking":
 			close(blockingPageVisited)
 			<-blockReq
@@ -290,7 +291,7 @@ func setupTestServer(t *testing.T, handler http.HandlerFunc) string {
 
 	go func() {
 		err := server.ListenAndServe()
-		require.ErrorIs(t, err, http.ErrServerClosed)
+		assert.ErrorIs(t, err, http.ErrServerClosed)
 	}()
 
 	t.Cleanup(func() {
