@@ -78,7 +78,7 @@ func TestEngineAnalyze_WellFormedPage(t *testing.T) {
 
 	requireReportMatches(t, want, got)
 
-	server.WaitPendingRequests()
+	server.Close(t, time.Second*3)
 
 	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
 	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/"))
@@ -454,7 +454,7 @@ func TestEngineAnalyze_SwitchFromHeadToGet(t *testing.T) {
 
 			requireReportMatches(t, wantReportOnSwitch, got)
 
-			server.WaitPendingRequests()
+			server.Close(t, time.Second*3)
 
 			assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
 			assert.Equal(t, 1, server.CallsCountToRoute("GET", "/"))
@@ -539,7 +539,7 @@ func TestEngineAnalyze_PagesFetchedOnce(t *testing.T) {
 
 	requireReportMatches(t, want, got)
 
-	server.WaitPendingRequests()
+	server.Close(t, time.Second*3)
 
 	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
 	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/"))
@@ -780,7 +780,7 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 
 		require.NoError(t, err)
 
-		server.WaitPendingRequests()
+		server.Close(t, time.Second*3)
 	})
 
 	t.Run("with delay", func(t *testing.T) {
@@ -814,7 +814,7 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 
 		cancel()
 
-		server.WaitPendingRequests()
+		server.Close(t, time.Second*3)
 
 		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t), delay-slack)
 	})
@@ -872,7 +872,7 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		delayAfterCancel := time.Since(cancelStart)
 		require.Less(t, delayAfterCancel, time.Second*5)
 
-		server.WaitPendingRequests()
+		server.Close(t, time.Second*3)
 
 		require.Equal(t, 1, server.TotalCallsCount())
 	})
@@ -907,7 +907,7 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 		_, err = e.Analyze(ctx)
 		require.NoError(t, err)
 
-		server.WaitPendingRequests()
+		server.Close(t, time.Second*3)
 
 		require.GreaterOrEqual(t, server.MinDelayBetweenRequests(t), delay-slack)
 	})
@@ -1263,7 +1263,7 @@ func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
 			got, err := e.Analyze(t.Context())
 			require.NoError(t, err)
 
-			server.WaitPendingRequests()
+			server.Close(t, time.Second*3)
 
 			require.Equal(t, 1, len(got.Pages), "pages amount")
 
@@ -1415,7 +1415,7 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 				require.Contains(t, gotBrokenLink.Error, tc.wantError)
 			}
 
-			server.WaitPendingRequests()
+			server.Close(t, time.Second*3)
 
 			require.Equal(t, tc.wantNestedCalls, server.CallsCountToURI("/link"))
 		})
@@ -1447,7 +1447,7 @@ func TestEngineAnalyze_RetriesBackoff(t *testing.T) {
 		require.Equal(t, 1, len(got.Pages))
 		require.Equal(t, 429, got.Pages[0].HTTPStatus)
 
-		server.WaitPendingRequests()
+		server.Close(t, time.Second*3)
 
 		gotDelays := server.DelaysBetweenRequests()
 		require.Equal(t, 3, len(gotDelays))
@@ -1485,7 +1485,7 @@ func TestEngineAnalyze_RetriesBackoff(t *testing.T) {
 		require.Equal(t, "error", got.Pages[0].Status)
 		require.Contains(t, got.Pages[0].Error, io.ErrUnexpectedEOF.Error())
 
-		server.WaitPendingRequests()
+		server.Close(t, time.Second*3)
 
 		gotDelays := server.DelaysBetweenRequests()
 		require.Equal(t, 3, len(gotDelays))
@@ -1521,7 +1521,7 @@ func TestEngineAnalyze_RetriesBackoff(t *testing.T) {
 		require.Equal(t, 1, len(got.Pages))
 		require.Equal(t, 429, got.Pages[0].HTTPStatus)
 
-		server.WaitPendingRequests()
+		server.Close(t, time.Second*3)
 
 		gotDelays := server.DelaysBetweenRequests()
 		require.Equal(t, 3, len(gotDelays))
@@ -1649,7 +1649,7 @@ func TestEngineAnalyze_RetryAfterUnexpectedEOF(t *testing.T) {
 
 	requireReportMatches(t, want, got)
 
-	server.WaitPendingRequests()
+	server.Close(t, time.Second*3)
 
 	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/nested"))
 	assert.Equal(t, 2, server.CallsCountToRoute("GET", "/nested"))
@@ -1799,7 +1799,7 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 
 	requireReportMatches(t, want, got)
 
-	server.WaitPendingRequests()
+	server.Close(t, time.Second*3)
 
 	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/style.css"))
 	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/style.css"))
@@ -1895,7 +1895,7 @@ func TestEngineAnalyze_AssetsWithDifferentSource(t *testing.T) {
 
 	requireReportMatches(t, want, got)
 
-	server.WaitPendingRequests()
+	server.Close(t, time.Second*3)
 
 	assert.Equal(t, 1, server.CallsCountToRoute("HEAD", "/style.css"))
 	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/style.css"))
@@ -2064,7 +2064,7 @@ func TestEngineAnalyze_BrokenLinks(t *testing.T) {
 
 	requireReportMatches(t, want, got)
 
-	server.WaitPendingRequests()
+	server.Close(t, time.Second*3)
 
 	require.Equal(t, 0, server.CallsCountToRoute("HEAD", "/broken-1"))
 	require.Equal(t, 1, server.CallsCountToRoute("GET", "/broken-1"))
@@ -2716,7 +2716,7 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 
 		requireReportMatches(t, want, got)
 
-		server.WaitPendingRequests()
+		server.Close(t, time.Second*3)
 
 		assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "external.com/page"))
 		assert.Equal(t, 1, server.CallsCountToRoute("GET", "external.com/page"))
@@ -2797,7 +2797,7 @@ func TestEngineAnalyze_Redirect(t *testing.T) {
 
 		requireReportMatches(t, want, got)
 
-		server.WaitPendingRequests()
+		server.Close(t, time.Second*3)
 
 		require.Equal(t, 1, server.CallsCountToRoute("HEAD", "external.com/image.png"))
 		require.Equal(t, 0, server.CallsCountToRoute("GET", "external.com/image.png"))
@@ -2844,7 +2844,7 @@ func TestEngineAnalyze_RedirectRespectsDelay(t *testing.T) {
 
 	requireReportMatches(t, want, got)
 
-	server.WaitPendingRequests()
+	server.Close(t, time.Second*3)
 
 	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
 	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/"))
