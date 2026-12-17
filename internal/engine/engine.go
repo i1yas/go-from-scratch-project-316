@@ -488,6 +488,8 @@ func (e *Engine) analyzeAssetSize(
 	sizeBytes, err := responseBodySize(reqResult.Response)
 	if err != nil {
 		if e.reqstr.RetriesLeft(reqResult) > 0 {
+			reqResult.CleanupIgnoreError()
+
 			return e.analyzeAssetSize(ctx, l, e.loadURL, &reqResult)
 		}
 

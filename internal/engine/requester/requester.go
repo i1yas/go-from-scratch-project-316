@@ -157,6 +157,9 @@ func (r *Requester) try(ctx context.Context, request *Request, lastResult *Resul
 
 			if applyRedirect(request, resp) {
 				redirects++
+
+				resp.Body.Close() // nolint: errcheck
+
 				continue
 			}
 		}
