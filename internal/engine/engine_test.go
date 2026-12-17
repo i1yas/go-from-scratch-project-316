@@ -1742,6 +1742,60 @@ func TestEngineAnalyze_RetryAfterUnexpectedEOF(t *testing.T) {
 	assert.Equal(t, 1+retries, server.CallsCountToRoute("GET", "/broken.png"))
 }
 
+func TestEngineAnalyze_RetryWithRedirect(t *testing.T) {
+	rootFails := int32(0)
+	maxRootFails := int32(2)
+
+	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+		"/": {Fn: func(w http.ResponseWriter, r *http.Request) {
+			currentFails := atomic.AddInt32(&rootFails, 1) - 1
+
+			if currentFails <= maxRootFails {
+				w.WriteHeader(500)
+				return
+			}
+
+			http.Redirect(w, r, "http://test.com/target", http.StatusFound)
+		}},
+		"/target": {Status: 500},
+	}, nil)
+
+	e, err := New(Options{
+		URL:        "http://test.com",
+		Depth:      1,
+		Retries:    3,
+		HTTPClient: server.Client,
+	})
+	require.NoError(t, err)
+
+	got, err := e.Analyze(t.Context())
+	require.NoError(t, err)
+
+	want := Report{
+		RootURL: testURL(t, "http://test.com"),
+		Depth:   1,
+		Pages: []PageReport{
+			{
+				URL:        testURL(t, "http://test.com"),
+				Depth:      0,
+				HTTPStatus: 500,
+				Status:     "internal server error",
+			},
+		},
+	}
+
+	requireReportMatches(t, want, got)
+
+	server.Close(t, time.Second*3)
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/"))
+	// NOTE: 1 initial request + 2 retries + 1 redirect
+	assert.Equal(t, 1+int(maxRootFails)+1, server.CallsCountToRoute("GET", "/"))
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/target"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/target"))
+}
+
 func TestEngineAnalyze_Assets(t *testing.T) {
 	pageContent := loadFixture(t, "page-with-assets.html")
 	nestedPageContent := []byte(`
