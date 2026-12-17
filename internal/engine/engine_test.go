@@ -3067,6 +3067,82 @@ func TestEngineAnalyze_ResolveLinkOnFinalRedirectedURL(t *testing.T) {
 	})
 }
 
+func TestEngineAnalyze_MakeRequestsAndResolveLinksOnOriginalURL(t *testing.T) {
+	shopPageContent := generatePageWithLinks([]string{"catalog/"})
+	catalogPageContent := generatePageWithLinks([]string{"new", "/about"})
+
+	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+		"/shop/":         {Status: 200, Body: shopPageContent, ContentType: "text/html"},
+		"/shop/catalog/": {Status: 200, Body: catalogPageContent, ContentType: "text/html"},
+	}, nil)
+
+	e, err := New(Options{
+		URL:        "http://test.com/shop/",
+		Depth:      10,
+		HTTPClient: server.Client,
+	})
+	require.NoError(t, err)
+
+	got, err := e.Analyze(t.Context())
+	require.NoError(t, err)
+
+	want := Report{
+		RootURL: testURL(t, "http://test.com/shop"),
+		Depth:   10,
+		Pages: []PageReport{
+			{
+				URL:        testURL(t, "http://test.com/shop"),
+				Depth:      0,
+				HTTPStatus: 200,
+				Status:     "ok",
+			},
+			{
+				URL:        testURL(t, "http://test.com/shop/catalog"),
+				Depth:      1,
+				HTTPStatus: 200,
+				BrokenLinks: map[string]*BrokenLink{
+					"http://test.com/shop/catalog/new": {
+						URL:        testURL(t, "http://test.com/shop/catalog/new"),
+						StatusCode: 404,
+						Error:      "not found",
+					},
+					"http://test.com/about": {
+						URL:        testURL(t, "http://test.com/about"),
+						StatusCode: 404,
+						Error:      "not found",
+					},
+				},
+				Status: "ok",
+			},
+		},
+	}
+
+	requireReportMatches(t, want, got)
+
+	server.Close(t, time.Second*3)
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/shop"))
+	assert.Equal(t, 0, server.CallsCountToRoute("GET", "/shop"))
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/shop/"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/shop/"))
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/shop/catalog"))
+	assert.Equal(t, 0, server.CallsCountToRoute("GET", "/shop/catalog"))
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/shop/catalog/"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/shop/catalog/"))
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/new"))
+	assert.Equal(t, 0, server.CallsCountToRoute("GET", "/new"))
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/shop/catalog/new"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/shop/catalog/new"))
+
+	assert.Equal(t, 0, server.CallsCountToRoute("HEAD", "/about"))
+	assert.Equal(t, 1, server.CallsCountToRoute("GET", "/about"))
+}
+
 func TestEngine_IsInternalURL(t *testing.T) {
 	cases := []struct {
 		name    string
