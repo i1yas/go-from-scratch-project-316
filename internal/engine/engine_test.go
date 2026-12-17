@@ -1048,6 +1048,122 @@ func TestEngineAnalyze_Timeout(t *testing.T) {
 
 		requireReportMatches(t, want, got)
 	})
+
+	t.Run("timeout with retries on root page", func(t *testing.T) {
+		blockReq, unblock := newBlocker()
+		defer unblock()
+
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/": {Fn: func(_ http.ResponseWriter, _ *http.Request) {
+				<-blockReq
+			}},
+		}, nil)
+
+		retries := 3
+
+		e, err := New(Options{
+			URL:        "http://test.com",
+			Depth:      0,
+			Retries:    retries,
+			Timeout:    time.Millisecond * 30,
+			HTTPClient: server.Client,
+		})
+		require.NoError(t, err)
+
+		got, err := e.Analyze(t.Context())
+		require.NoError(t, err)
+
+		want := Report{
+			RootURL: testURL(t, "http://test.com"),
+			Depth:   0,
+			Pages: []PageReport{
+				{
+					URL:    testURL(t, "http://test.com"),
+					Depth:  0,
+					Status: "error",
+					Error:  context.DeadlineExceeded.Error(),
+				},
+			},
+		}
+
+		requireReportMatches(t, want, got)
+
+		unblock()
+
+		server.Close(t, time.Second*3)
+
+		require.Equal(t, 1+retries, server.CallsCountToRoute("GET", "/"))
+	})
+
+	t.Run("timeout with retries on nested page", func(t *testing.T) {
+		blockReq, unblock := newBlocker()
+		defer unblock()
+
+		rootPageContent := generatePageWithLinks([]string{"/link-1", "/link-2"})
+		nestedPageContent := generatePageWithLinks([]string{"/deep-link"})
+
+		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
+			"/":       {Status: 200, Body: rootPageContent, ContentType: "text/html"},
+			"/link-1": {Status: 200, Body: nestedPageContent, ContentType: "text/html"},
+			"/link-2": {Fn: func(_ http.ResponseWriter, _ *http.Request) {
+				<-blockReq
+			}},
+			"/deep-link": {Status: 200, ContentType: "text/html"},
+		}, nil)
+
+		retries := 2
+
+		e, err := New(Options{
+			URL:        "http://test.com",
+			Depth:      5,
+			Retries:    retries,
+			Timeout:    time.Millisecond * 100,
+			HTTPClient: server.Client,
+		})
+		require.NoError(t, err)
+
+		got, err := e.Analyze(t.Context())
+		require.NoError(t, err)
+
+		unblock()
+
+		want := Report{
+			RootURL: testURL(t, "http://test.com"),
+			Depth:   5,
+			Pages: []PageReport{
+				{
+					URL:        testURL(t, "http://test.com"),
+					Depth:      0,
+					HTTPStatus: 200,
+					Status:     "ok",
+					BrokenLinks: map[string]*BrokenLink{
+						"http://test.com/link-2": {
+							URL:   testURL(t, "http://test.com/link-2"),
+							Error: context.DeadlineExceeded.Error(),
+						},
+					},
+				},
+				{
+					URL:        testURL(t, "http://test.com/link-1"),
+					Depth:      1,
+					HTTPStatus: 200,
+					Status:     "ok",
+				},
+				{
+					URL:        testURL(t, "http://test.com/deep-link"),
+					Depth:      2,
+					HTTPStatus: 200,
+					Status:     "ok",
+				},
+			},
+		}
+
+		requireReportMatches(t, want, got)
+
+		server.Close(t, time.Second*3)
+
+		require.Equal(t, 1+retries, server.CallsCountToRoute("GET", "/link-2"))
+	})
 }
 
 func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
