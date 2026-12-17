@@ -282,15 +282,15 @@ func runCommand(cmd *exec.Cmd) (string, string, error) {
 func setupTestServer(t *testing.T, handler http.HandlerFunc) string {
 	t.Helper()
 
-	addr := pickFreeAddr(t)
+	listener, err := net.Listen("tcp", "127.0.0.1:")
+	require.NoError(t, err)
 
 	server := &http.Server{
-		Addr:    addr,
 		Handler: handler,
 	}
 
 	go func() {
-		err := server.ListenAndServe()
+		err := server.Serve(listener)
 		assert.ErrorIs(t, err, http.ErrServerClosed)
 	}()
 
@@ -299,20 +299,7 @@ func setupTestServer(t *testing.T, handler http.HandlerFunc) string {
 		require.NoError(t, err)
 	})
 
-	return addr
-}
-
-func pickFreeAddr(t *testing.T) string {
-	t.Helper()
-
-	conn, err := net.Listen("tcp", "127.0.0.1:")
-	require.NoError(t, err)
-
-	addr := conn.Addr().String()
-
-	require.NoError(t, conn.Close())
-
-	return addr
+	return listener.Addr().String()
 }
 
 func requireReportOutput(t *testing.T, want reportDTO, out string) {
