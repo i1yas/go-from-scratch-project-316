@@ -915,8 +915,8 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 
 func TestEngineAnalyze_Timeout(t *testing.T) {
 	t.Run("on root page", func(t *testing.T) {
-		blockReq := make(chan struct{})
-		defer close(blockReq)
+		blockReq, unblock := newBlocker()
+		defer unblock()
 
 		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 			"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
@@ -956,8 +956,8 @@ func TestEngineAnalyze_Timeout(t *testing.T) {
 	})
 
 	t.Run("on nested page", func(t *testing.T) {
-		blockReq := make(chan struct{})
-		defer close(blockReq)
+		blockReq, unblock := newBlocker()
+		defer unblock()
 
 		server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 			"/": {Status: 200, Body: generatePageWithLinks([]string{"/nested"})},
@@ -2140,11 +2140,11 @@ func TestEngineAnalyze_Concurrency(t *testing.T) {
 			rootPageContent := generatePageWithLinks([]string{"/a", "/b", "/c", "/d"})
 
 			nestedRouteVisited := make(chan struct{}, tc.concurrency)
-			blockReq := make(chan struct{})
+
+			blockReq, unblock := newBlocker()
+			defer unblock()
 
 			analyzeEneded := make(chan error)
-
-			defer close(blockReq)
 
 			blockingHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 				nestedRouteVisited <- struct{}{}
@@ -2318,8 +2318,8 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 
 	reqStarted := make(chan struct{})
 
-	blockReq := make(chan struct{})
-	defer close(blockReq)
+	blockReq, unblock := newBlocker()
+	defer unblock()
 
 	analyzeResult := make(chan analyzeRunResult)
 
@@ -2465,8 +2465,8 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterLinksCollected(t *testing.T) 
 
 	reqStarted := make(chan struct{})
 
-	blockReq := make(chan struct{})
-	defer close(blockReq)
+	blockReq, unblock := newBlocker()
+	defer unblock()
 
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/": {Status: 200, Body: pageContent, ContentType: "text/html"},
