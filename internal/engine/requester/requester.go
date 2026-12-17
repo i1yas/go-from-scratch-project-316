@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -90,7 +91,7 @@ func (r *Requester) PrepareRequest(
 func (r *Requester) Do(ctx context.Context, request Request, lastResult *Result) Result {
 	for {
 		if ctx.Err() != nil {
-			return Result{Err: ctx.Err()}
+			return Result{Err: wrapWithURLError(ctx.Err(), request.httpReq)}
 		}
 
 		if lastResult != nil {
@@ -152,7 +153,7 @@ func (r *Requester) try(ctx context.Context, request *Request, lastResult *Resul
 
 		if isRedirect(resp) {
 			if redirects == maxRedirects {
-				return Result{Err: ErrTooManyRedirects}
+				return Result{Err: wrapWithURLError(ErrTooManyRedirects, httpReq)}
 			}
 
 			if applyRedirect(request, resp) {
@@ -334,4 +335,25 @@ func applyRedirect(request *Request, resp *http.Response) bool {
 
 func isRedirect(resp *http.Response) bool {
 	return resp != nil && resp.StatusCode >= 300 && resp.StatusCode <= 399
+}
+
+// wrapWithURLError wraps error in [url.Error] same as [http.Client] does
+func wrapWithURLError(err error, req *http.Request) *url.Error {
+	return &url.Error{
+		Op:  urlErrorOp(req.Method),
+		URL: req.URL.String(),
+		Err: err,
+	}
+}
+
+// urlErrorOp formats http method.
+// taken from [http] package
+func urlErrorOp(method string) string {
+	if method == "" {
+		return "Get"
+	}
+
+	lowerMethod := strings.ToLower(method)
+
+	return method[:1] + lowerMethod[1:]
 }
