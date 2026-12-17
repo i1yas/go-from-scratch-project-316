@@ -192,8 +192,6 @@ func (e *Engine) processResults(results []result) ([]link, error) {
 }
 
 func (e *Engine) processPageResult(page *pageResult) []link {
-	var nextLinks []link
-
 	e.visitedPages[page.key()] = true
 
 	if page.hasError() && page.depth > 0 {
@@ -206,33 +204,37 @@ func (e *Engine) processPageResult(page *pageResult) []link {
 		return nil
 	}
 
-	if e.isInternalURL(page.url) {
-		e.pages = append(e.pages, *page)
+	if e.isExternalURL(page.url) {
+		return nil
+	}
 
-		for _, l := range page.links {
-			linkURL := l.url.String()
+	var nextLinks []link
 
-			switch l.typ {
-			case assetLink:
-				e.assetToLinksMapper[linkURL] = append(e.assetToLinksMapper[linkURL], l)
+	e.pages = append(e.pages, *page)
 
-				if e.visitedAssets[linkURL] {
-					continue
-				}
+	for _, l := range page.links {
+		linkURL := l.url.String()
 
-				e.visitedAssets[linkURL] = true
-			case pageLink:
-				e.pageToParentsMapper[linkURL] = append(e.pageToParentsMapper[linkURL], page)
+		switch l.typ {
+		case assetLink:
+			e.assetToLinksMapper[linkURL] = append(e.assetToLinksMapper[linkURL], l)
 
-				if e.visitedPages[linkURL] {
-					continue
-				}
-
-				e.visitedPages[linkURL] = true
+			if e.visitedAssets[linkURL] {
+				continue
 			}
 
-			nextLinks = append(nextLinks, l)
+			e.visitedAssets[linkURL] = true
+		case pageLink:
+			e.pageToParentsMapper[linkURL] = append(e.pageToParentsMapper[linkURL], page)
+
+			if e.visitedPages[linkURL] {
+				continue
+			}
+
+			e.visitedPages[linkURL] = true
 		}
+
+		nextLinks = append(nextLinks, l)
 	}
 
 	return nextLinks
