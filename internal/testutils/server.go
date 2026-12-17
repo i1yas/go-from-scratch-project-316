@@ -39,6 +39,9 @@ type TestServer struct {
 	calls      []call
 	mu         *sync.Mutex
 	requestsWG sync.WaitGroup
+
+	secureServer *httptest.Server
+	plainServer  *httptest.Server
 }
 
 // SetupTestServer creates and sets up [TestServer]
@@ -78,10 +81,14 @@ func SetupTestServer(
 	})
 
 	plainServer := httptest.NewServer(handler)
-	cleanupServer(t, plainServer, time.Second*5)
+	server.plainServer = plainServer
 
 	secureServer := httptest.NewTLSServer(handler)
-	cleanupServer(t, secureServer, time.Second*5)
+	server.secureServer = secureServer
+
+	t.Cleanup(func() {
+		server.Close(t, time.Second*5)
+	})
 
 	var d net.Dialer
 
@@ -103,29 +110,6 @@ func SetupTestServer(
 	server.Client = client
 
 	return server
-}
-
-func cleanupServer(t *testing.T, srv *httptest.Server, timeout time.Duration) {
-	t.Helper()
-
-	t.Cleanup(func() {
-		done := make(chan struct{})
-
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), timeout)
-		defer cancel()
-
-		go func() {
-			srv.Close()
-			close(done)
-		}()
-
-		select {
-		case <-done:
-			return
-		case <-cleanupCtx.Done():
-			t.Fatal("waited for server close too long")
-		}
-	})
 }
 
 // TotalCallsCount returns total calls count to server
@@ -231,6 +215,12 @@ func (ts *TestServer) WaitPendingRequests() {
 	ts.requestsWG.Wait()
 }
 
+// Close shuts down the test server and blocks until all outstanding requests completed or timeout exceeded.
+func (ts *TestServer) Close(t *testing.T, timeoutPerServer time.Duration) {
+	closeServerWithTimeout(t, ts.secureServer, timeoutPerServer, "secure server")
+	closeServerWithTimeout(t, ts.plainServer, timeoutPerServer, "plain server")
+}
+
 func handleTestRequest(
 	mapper map[string]TestServerRoute,
 	w http.ResponseWriter,
@@ -320,4 +310,25 @@ func matchCallByURI(c call, uri string) bool {
 	head, ok := strings.CutSuffix(c.uri, uri)
 
 	return ok && !strings.Contains(head, "/")
+}
+
+func closeServerWithTimeout(t *testing.T, srv *httptest.Server, timeout time.Duration, message string) {
+	t.Helper()
+
+	done := make(chan struct{})
+
+	cleanupCtx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	go func() {
+		srv.Close()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+		return
+	case <-cleanupCtx.Done():
+		t.Fatal("waited for server close too long", message)
+	}
 }
