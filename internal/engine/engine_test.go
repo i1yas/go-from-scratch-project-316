@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"io"
-	"log"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -158,9 +157,7 @@ func TestEngineAnalyze_RssFeed(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 
 			_, err := w.Write(rssPageContent)
-			if err != nil {
-				log.Printf("failed to write: %v\n", err)
-			}
+			assert.NoError(t, err)
 		}},
 	}, nil)
 
@@ -502,9 +499,7 @@ func TestEngineAnalyze_SameLinkAsPageAndAsset(t *testing.T) {
 			}
 
 			_, err := w.Write(nestedPageContent)
-			if err != nil {
-				log.Printf("failed to write: %v\n", err)
-			}
+			assert.NoError(t, err)
 		}},
 		"/broken": {Status: 500},
 	}, nil)
@@ -942,9 +937,7 @@ func TestEngineAnalyze_Delay(t *testing.T) {
 			map[string]tu.TestServerRoute{
 				"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
 					_, err := w.Write(rootPageContent)
-					if err != nil {
-						log.Printf("failed to write: %v\n", err)
-					}
+					assert.NoError(t, err)
 
 					close(rootPageVisited)
 				}},
@@ -1642,12 +1635,7 @@ func TestEngineAnalyze_RetryAfterUnexpectedEOF(t *testing.T) {
 			}
 
 			_, err := w.Write(body)
-			if err != nil {
-				log.Printf("failed to write: %v\n", err)
-				w.WriteHeader(500)
-
-				return
-			}
+			assert.NoError(t, err)
 		})
 	}
 
@@ -1778,9 +1766,7 @@ func TestEngineAnalyze_Assets(t *testing.T) {
 			w.WriteHeader(200)
 
 			_, err := w.Write(make([]byte, 121))
-			if err != nil {
-				log.Printf("failed to write: %v\n", err)
-			}
+			assert.NoError(t, err)
 		}},
 		"/image-2.png": {Status: 200, ContentLength: 121},
 	}, map[string]tu.TestServerRoute{
@@ -2389,9 +2375,7 @@ func TestEngineAnalyze_CancelContextAfterLinksCollected(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 
 			_, err := w.Write(generatePageWithLinks([]string{"/deep/nested"}))
-			if err != nil {
-				log.Printf("failed to write: %v\n", err)
-			}
+			assert.NoError(t, err)
 		}},
 		"/broken": {Fn: func(w http.ResponseWriter, _ *http.Request) {
 			reqStarted <- struct{}{}
@@ -2534,9 +2518,7 @@ func TestEngineAnalyze_ContextDeadlineExceededAfterLinksCollected(t *testing.T) 
 			w.WriteHeader(http.StatusOK)
 
 			_, err := w.Write(generatePageWithLinks([]string{"/deep/nested"}))
-			if err != nil {
-				log.Printf("failed to write: %v\n", err)
-			}
+			assert.NoError(t, err)
 		}},
 		"/broken": {Fn: func(w http.ResponseWriter, _ *http.Request) {
 			reqStarted <- struct{}{}
