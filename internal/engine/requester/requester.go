@@ -3,6 +3,7 @@ package requester
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net"
@@ -41,7 +42,10 @@ type Options struct {
 	Clock       func() time.Time
 }
 
-var ErrTooManyRedirects = errors.New("too many redirects")
+var (
+	ErrTooManyRedirects = errors.New("too many redirects")
+	ErrRequestTimeout   = errors.New("request timeout exceeded while awaiting headers")
+)
 
 const maxRedirects = 10 // TODO: configure for Requester in options
 
@@ -143,10 +147,10 @@ func (r *Requester) try(ctx context.Context, request *Request, lastResult *Resul
 
 		wrapBody(resp, cancel)
 
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		if ctx.Err() == nil && attemptCtx.Err() != nil {
 			return Result{
 				Response: resp,
-				Err:      err,
+				Err:      fmt.Errorf("%w (%w)", err, ErrRequestTimeout),
 				attempt:  attempt,
 			}
 		}
