@@ -431,7 +431,11 @@ func setupTestServer(t *testing.T) string {
 		}),
 	}
 
+	ready := make(chan struct{})
+
 	go func() {
+		close(ready)
+
 		err := server.Serve(listener)
 		assert.ErrorIs(t, err, http.ErrServerClosed)
 	}()
@@ -440,6 +444,8 @@ func setupTestServer(t *testing.T) string {
 		err := server.Close()
 		assert.NoError(t, err)
 	})
+
+	<-ready
 
 	return listener.Addr().String()
 }

@@ -289,7 +289,11 @@ func setupTestServer(t *testing.T, handler http.HandlerFunc) string {
 		Handler: handler,
 	}
 
+	ready := make(chan struct{})
+
 	go func() {
+		close(ready)
+
 		err := server.Serve(listener)
 		assert.ErrorIs(t, err, http.ErrServerClosed)
 	}()
@@ -298,6 +302,8 @@ func setupTestServer(t *testing.T, handler http.HandlerFunc) string {
 		err := server.Close()
 		require.NoError(t, err)
 	})
+
+	<-ready
 
 	return listener.Addr().String()
 }
