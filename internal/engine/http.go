@@ -50,23 +50,3 @@ func responseBodySize(resp *http.Response) (int64, error) {
 
 	return respLen, nil
 }
-
-func lastRedirect(resp *http.Response) *http.Response {
-	if resp == nil {
-		return nil
-	}
-
-	current := resp
-
-	for {
-		if current.StatusCode >= 300 && current.StatusCode < 400 {
-			return current
-		}
-
-		current = current.Request.Response
-
-		if current == nil {
-			return nil
-		}
-	}
-}

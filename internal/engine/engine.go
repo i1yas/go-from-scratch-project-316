@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"time"
 
@@ -334,10 +333,6 @@ func (e *Engine) analyzePage(ctx context.Context, l link, lastResult *requester.
 
 	defer loadResult.CleanupIgnoreError()
 
-	if e.analyzePageRedirect(p, loadResult.Response) {
-		return p
-	}
-
 	if e.analyzePageError(p, loadResult) {
 		return p
 	}
@@ -365,27 +360,11 @@ func (e *Engine) checkPage(ctx context.Context, l link) result {
 
 	defer checkResult.CleanupIgnoreError()
 
-	if e.analyzePageRedirect(p, checkResult.Response) {
-		return p
-	}
-
 	if e.analyzePageError(p, checkResult) {
 		return p
 	}
 
 	return &omittedResult{}
-}
-
-func (e *Engine) analyzePageRedirect(page *pageResult, resp *http.Response) bool {
-	rdResp := e.externalRedirect(resp)
-	if rdResp != nil {
-		page.status = statusText(rdResp.Status)
-		page.statusCode = rdResp.StatusCode
-
-		return true
-	}
-
-	return false
 }
 
 func (e *Engine) analyzePageContent(
@@ -594,20 +573,6 @@ func (e *Engine) loadURL(ctx context.Context, u *url.URL, lastResult *requester.
 	}
 
 	return e.reqstr.Do(ctx, req, lastResult), nil
-}
-
-func (e *Engine) externalRedirect(resp *http.Response) *http.Response {
-	rdResp := lastRedirect(resp)
-
-	if rdResp != nil {
-		rdLocation, err := rdResp.Location()
-
-		if err == nil && e.isExternalURL(rdLocation) {
-			return rdResp
-		}
-	}
-
-	return nil
 }
 
 func (e *Engine) isInternalURL(u *url.URL) bool {
