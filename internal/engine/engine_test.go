@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -1213,16 +1212,8 @@ func TestEngineAnalyze_RetriesOnRootURL(t *testing.T) {
 			wantCalls:   4,
 			wantError:   io.ErrUnexpectedEOF.Error(),
 			onServerFail: func(w http.ResponseWriter, _ *http.Request) {
-				hj, ok := w.(http.Hijacker)
-				require.True(t, ok)
-
-				conn, _, err := hj.Hijack()
-				require.NoError(t, err)
-
-				_, err = fmt.Fprint(conn, "HTTP/1.1 200 OK")
-				require.NoError(t, err)
-
-				require.NoError(t, conn.Close())
+				w.Header().Set("Content-Type", "text/html")
+				triggerUnexpectedEOF(w)
 			},
 		},
 		{
@@ -1342,16 +1333,8 @@ func TestEngineAnalyze_RetriesOnNestedURL(t *testing.T) {
 			wantBrokenLinks: 1,
 			wantError:       io.ErrUnexpectedEOF.Error(),
 			onServerFail: func(w http.ResponseWriter, _ *http.Request) {
-				hj, ok := w.(http.Hijacker)
-				require.True(t, ok)
-
-				conn, _, err := hj.Hijack()
-				require.NoError(t, err)
-
-				_, err = fmt.Fprint(conn, "HTTP/1.1 200 OK")
-				require.NoError(t, err)
-
-				require.NoError(t, conn.Close())
+				w.Header().Set("Content-Type", "text/html")
+				triggerUnexpectedEOF(w)
 			},
 		},
 		{
@@ -1911,18 +1894,6 @@ func TestEngineAnalyze_AssetErrorDuringBodyRead(t *testing.T) {
 	</html>
 	`)
 
-	flushAndClose := func(w http.ResponseWriter) {
-		f, ok := w.(http.Flusher)
-		require.True(t, ok, "given ResponseWriter does not implement Flusher")
-
-		f.Flush()
-
-		err := tu.HijackAndClose(w)
-		if err != nil {
-			log.Printf("failed to write: %v\n", err)
-		}
-	}
-
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/": {Status: 200, Body: pageContent, ContentType: "text/html"},
 		"/image-1.png": {Fn: func(w http.ResponseWriter, r *http.Request) {
@@ -1931,12 +1902,7 @@ func TestEngineAnalyze_AssetErrorDuringBodyRead(t *testing.T) {
 				return
 			}
 
-			_, err := w.Write(make([]byte, 50))
-			if err != nil {
-				log.Printf("failed to write: %v\n", err)
-			}
-
-			flushAndClose(w)
+			triggerUnexpectedEOF(w)
 		}},
 		"/image-2.png": {Fn: func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == "HEAD" {
@@ -1944,12 +1910,7 @@ func TestEngineAnalyze_AssetErrorDuringBodyRead(t *testing.T) {
 				return
 			}
 
-			_, err := w.Write(make([]byte, 50))
-			if err != nil {
-				log.Printf("failed to write: %v\n", err)
-			}
-
-			flushAndClose(w)
+			triggerUnexpectedEOF(w)
 		}},
 	}, nil)
 
@@ -2230,23 +2191,9 @@ func TestEngineAnalyze_NetworkError(t *testing.T) {
 func TestEngineAnalyze_NetworkErrorDuringBodyRead(t *testing.T) {
 	server := tu.SetupTestServer(t, "test.com", map[string]tu.TestServerRoute{
 		"/": {Fn: func(w http.ResponseWriter, _ *http.Request) {
-			_, err := w.Write([]byte("<html><body>"))
-			if err != nil {
-				log.Printf("failed to write: %v\n", err)
-			}
+			w.Header().Set("Content-Type", "text/html")
 
-			f, ok := w.(http.Flusher)
-			if !ok {
-				log.Printf("given ResponseWriter does not implement Flusher\n")
-				return
-			}
-
-			f.Flush()
-
-			err = tu.HijackAndClose(w)
-			if err != nil {
-				log.Printf("failed to hijack and close: %v\n", err)
-			}
+			triggerUnexpectedEOF(w)
 		}},
 	}, nil)
 
